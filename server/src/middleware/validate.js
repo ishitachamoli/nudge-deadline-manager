@@ -7,6 +7,33 @@ const { z } = require('zod');
 const { REMINDER_STATUS, REMINDER_PRIORITY, REMINDER_CATEGORY } = require('@nudge/shared');
 
 /**
+ * Register validation schema
+ */
+const registerSchema = z.object({
+  body: z.object({
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters'),
+    email: z.string().trim().email('Please provide a valid email address').max(254),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(128, 'Password cannot exceed 128 characters')
+  })
+});
+
+/**
+ * Login validation schema
+ */
+const loginSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email('Please provide a valid email address'),
+    password: z.string().min(1, 'Password is required')
+  })
+});
+
+const remindBeforeSchema = z
+  .array(z.number().int().min(0, 'Notification offset cannot be negative'))
+  .refine(arr => new Set(arr).size === arr.length, {
+    message: 'Notification offsets must be unique'
+  });
+
+/**
  * Create reminder validation schema
  */
 const createReminderSchema = z.object({
@@ -16,7 +43,9 @@ const createReminderSchema = z.object({
     category: z.enum(Object.values(REMINDER_CATEGORY)).optional().default(REMINDER_CATEGORY.OTHER),
     dueDate: z.string().datetime({ offset: true }, 'Due date must be a valid ISO 8601 datetime'),
     timezone: z.string().optional(),
-    priority: z.enum(Object.values(REMINDER_PRIORITY)).optional().default(REMINDER_PRIORITY.MEDIUM)
+    priority: z.enum(Object.values(REMINDER_PRIORITY)).optional().default(REMINDER_PRIORITY.MEDIUM),
+    estimatedMinutes: z.number().int().positive('Estimated minutes must be a positive integer').nullable().optional().default(null),
+    remindBeforeMinutes: remindBeforeSchema.optional()
   })
 });
 
@@ -31,7 +60,9 @@ const updateReminderSchema = z.object({
     dueDate: z.string().datetime({ offset: true }, 'Due date must be a valid ISO 8601 datetime').optional(),
     timezone: z.string().optional(),
     priority: z.enum(Object.values(REMINDER_PRIORITY)).optional(),
-    status: z.enum(Object.values(REMINDER_STATUS)).optional()
+    status: z.enum(Object.values(REMINDER_STATUS)).optional(),
+    estimatedMinutes: z.number().int().positive('Estimated minutes must be a positive integer').nullable().optional(),
+    remindBeforeMinutes: remindBeforeSchema.optional()
   }).refine(data => Object.keys(data).length > 0, {
     message: 'At least one field must be provided for update'
   })
@@ -89,7 +120,6 @@ function validate(schema) {
         params: req.params
       });
 
-      // Merge validated data back into request (don't overwrite existing)
       req.validated = { ...req.validated, ...result };
       next();
     } catch (error) {
@@ -111,6 +141,8 @@ function validate(schema) {
 
 module.exports = {
   validate,
+  registerSchema,
+  loginSchema,
   createReminderSchema,
   updateReminderSchema,
   objectIdSchema,

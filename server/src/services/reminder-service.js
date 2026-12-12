@@ -1,36 +1,42 @@
 /**
  * Reminder Service
- * Business logic for reminder operations.
- * Separated from controllers for testability and reusability.
+ * Owner-scoped business logic for reminder operations and analytics.
  */
 
 const { Reminder, NotificationLog } = require('../models');
-const { REMINDER_STATUS, NOTIFICATION_STATUS } = require('@nudge/shared');
+const {
+  REMINDER_STATUS,
+  NOTIFICATION_STATUS,
+  DEFAULT_REMIND_BEFORE_MINUTES
+} = require('@nudge/shared');
 const { AppError, NotFoundError } = require('../middleware');
 
-async function createReminder(data) {
+async function createReminder(userId, data) {
   const reminder = await Reminder.create({
+    userId,
     title: data.title,
     description: data.description || '',
     category: data.category,
     dueDate: new Date(data.dueDate),
     timezone: data.timezone,
     priority: data.priority,
-    status: REMINDER_STATUS.PENDING
+    status: REMINDER_STATUS.PENDING,
+    estimatedMinutes: data.estimatedMinutes ?? null,
+    remindBeforeMinutes: data.remindBeforeMinutes ?? [...DEFAULT_REMIND_BEFORE_MINUTES]
   });
 
   return reminder;
 }
 
-async function getReminderById(id) {
-  const reminder = await Reminder.findById(id);
+async function getReminderById(userId, id) {
+  const reminder = await Reminder.findOne({ _id: id, userId });
   if (!reminder) {
     throw new NotFoundError('Reminder');
   }
   return reminder;
 }
 
-async function listReminders(options = {}) {
+async function listReminders(userId, options = {}) {
   const {
     status,
     category,
@@ -41,7 +47,7 @@ async function listReminders(options = {}) {
     sortOrder = 'asc'
   } = options;
 
-  const filter = {};
+  const filter = { userId };
   if (status) filter.status = status;
   if (category) filter.category = category;
   if (priority) filter.priority = priority;
@@ -79,8 +85,8 @@ async function listReminders(options = {}) {
   };
 }
 
-async function updateReminder(id, data) {
-  const reminder = await getReminderById(id);
+async function updateReminder(userId, id, data) {
+  const reminder = await getReminderById(userId, id);
 
   const originalDueDate = reminder.dueDate.getTime();
   const originalStatus = reminder.status;
@@ -90,26 +96,34 @@ async function updateReminder(id, data) {
     ? new Date(data.dueDate).getTime() !== originalDueDate
     : false;
 
+  const blockedKeys = new Set(['_id', 'id', 'userId', 'createdAt', 'updatedAt']);
+
   Object.keys(data).forEach(key => {
+    if (blockedKeys.has(key)) return;
     if (key === 'dueDate') {
       reminder.dueDate = new Date(data.dueDate);
-    } else if (key !== '_id' && key !== 'id' && key !== 'createdAt' && key !== 'updatedAt') {
+    } else {
       reminder[key] = data[key];
     }
   });
 
   if (dueDateChanged && reminder.status !== REMINDER_STATUS.PENDING) {
     reminder.status = REMINDER_STATUS.PENDING;
+    reminder.completedAt = null;
+  } else if (data.status === REMINDER_STATUS.COMPLETED && !reminder.completedAt) {
+    reminder.completedAt = new Date();
+  } else if (data.status && data.status !== REMINDER_STATUS.COMPLETED) {
+    reminder.completedAt = null;
   }
 
   await reminder.save();
 
   let cancelledNotifications = 0;
-  if (dueDateChanged) {
+  if (dueDateChanged || reminder.status === REMINDER_STATUS.COMPLETED || reminder.status === REMINDER_STATUS.CANCELLED) {
     const cancelResult = await NotificationLog.updateMany(
       {
         reminderId: reminder._id,
-        status: NOTIFICATION_STATUS.PENDING
+        status: { $in: [NOTIFICATION_STATUS.PENDING, NOTIFICATION_STATUS.FAILED] }
       },
       {
         $set: {
@@ -134,8 +148,8 @@ async function updateReminder(id, data) {
   };
 }
 
-async function completeReminder(id) {
-  const reminder = await getReminderById(id);
+async function completeReminder(userId, id) {
+  const reminder = await getReminderById(userId, id);
 
   if (reminder.status === REMINDER_STATUS.COMPLETED) {
     return reminder;
@@ -145,37 +159,93 @@ async function completeReminder(id) {
     throw new AppError('Cannot complete a cancelled reminder', 400);
   }
 
-  reminder.status = REMINDER_STATUS.COMPLETED;
-  await reminder.save();
+  await reminder.markCompleted();
+
+  await NotificationLog.updateMany(
+    {
+      reminderId: reminder._id,
+      status: { $in: [NOTIFICATION_STATUS.PENDING, NOTIFICATION_STATUS.FAILED] }
+    },
+    {
+      $set: {
+        status: NOTIFICATION_STATUS.CANCELLED,
+        nextRetryAt: null
+      }
+    }
+  );
 
   return reminder;
 }
 
-async function deleteReminder(id) {
-  await getReminderById(id);
-  await Reminder.findByIdAndDelete(id);
+async function deleteReminder(userId, id) {
+  const reminder = await getReminderById(userId, id);
+
+  await NotificationLog.updateMany(
+    {
+      reminderId: reminder._id,
+      status: { $in: [NOTIFICATION_STATUS.PENDING, NOTIFICATION_STATUS.FAILED] }
+    },
+    {
+      $set: {
+        status: NOTIFICATION_STATUS.CANCELLED,
+        nextRetryAt: null
+      }
+    }
+  );
+
+  await Reminder.deleteOne({ _id: reminder._id, userId });
 }
 
-async function getOverdueReminders() {
-  return Reminder.findOverdue();
+async function getOverdueReminders(userId) {
+  return Reminder.findOverdue(userId);
 }
 
-async function getUpcomingReminders(limit = 50) {
-  return Reminder.findUpcoming(limit);
+async function getUpcomingReminders(userId, limit = 50) {
+  return Reminder.findUpcoming(limit, userId);
 }
 
-async function getReminderStats() {
-  const [total, pending, completed, overdue] = await Promise.all([
-    Reminder.countDocuments(),
-    Reminder.countDocuments({ status: REMINDER_STATUS.PENDING }),
-    Reminder.countDocuments({ status: REMINDER_STATUS.COMPLETED }),
+async function getReminderStats(userId) {
+  const now = new Date();
+  const [total, pending, completed, overdue, completedWithTimestamp] = await Promise.all([
+    Reminder.countDocuments({ userId }),
+    Reminder.countDocuments({ userId, status: REMINDER_STATUS.PENDING }),
+    Reminder.countDocuments({ userId, status: REMINDER_STATUS.COMPLETED }),
     Reminder.countDocuments({
+      userId,
       status: REMINDER_STATUS.PENDING,
-      dueDate: { $lt: new Date() }
+      dueDate: { $lt: now }
+    }),
+    Reminder.find({
+      userId,
+      status: REMINDER_STATUS.COMPLETED,
+      completedAt: { $ne: null }
     })
+      .select('completedAt dueDate')
+      .lean()
   ]);
 
-  return { total, pending, completed, overdue };
+  const completionRate = total > 0
+    ? Number(((completed / total) * 100).toFixed(1))
+    : null;
+
+  const timedCount = completedWithTimestamp.length;
+  const onTimeCount = completedWithTimestamp.filter(
+    r => new Date(r.completedAt).getTime() <= new Date(r.dueDate).getTime()
+  ).length;
+
+  const onTimeCompletionRate = timedCount > 0
+    ? Number(((onTimeCount / timedCount) * 100).toFixed(1))
+    : null;
+
+  return {
+    total,
+    pending,
+    completed,
+    overdue,
+    completionRate,
+    onTimeCompletionRate,
+    timedCompletionsCount: timedCount
+  };
 }
 
 module.exports = {

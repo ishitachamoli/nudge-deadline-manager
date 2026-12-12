@@ -21,8 +21,18 @@
  */
 
 /**
+ * @typedef {Object} User
+ * @property {string} id - MongoDB ObjectId as string
+ * @property {string} name
+ * @property {string} email
+ * @property {string} createdAt - ISO 8601 UTC timestamp
+ * @property {string} updatedAt - ISO 8601 UTC timestamp
+ */
+
+/**
  * @typedef {Object} Reminder
  * @property {string} id - MongoDB ObjectId as string
+ * @property {string} userId - Owner User ObjectId as string
  * @property {string} title
  * @property {string} [description]
  * @property {ReminderCategory} category
@@ -30,6 +40,9 @@
  * @property {string} [timezone] - IANA timezone identifier (e.g., 'America/New_York')
  * @property {ReminderPriority} priority
  * @property {ReminderStatus} status
+ * @property {number|null} [estimatedMinutes] - Remaining effort in minutes, null if unknown
+ * @property {string|null} [completedAt] - ISO 8601 UTC timestamp when completed
+ * @property {number[]} [remindBeforeMinutes] - Advance reminder offsets in minutes
  * @property {string} createdAt - ISO 8601 UTC timestamp
  * @property {string} updatedAt - ISO 8601 UTC timestamp
  */
@@ -42,6 +55,8 @@
  * @property {string} dueDate - Required, ISO 8601 UTC timestamp
  * @property {string} [timezone] - Optional IANA timezone
  * @property {ReminderPriority} [priority='medium']
+ * @property {number|null} [estimatedMinutes]
+ * @property {number[]} [remindBeforeMinutes]
  */
 
 /**
@@ -53,6 +68,8 @@
  * @property {string} [timezone]
  * @property {ReminderPriority} [priority]
  * @property {ReminderStatus} [status]
+ * @property {number|null} [estimatedMinutes]
+ * @property {number[]} [remindBeforeMinutes]
  */
 
 /**
@@ -63,6 +80,7 @@
 /**
  * @typedef {Object} NotificationLog
  * @property {string} id - MongoDB ObjectId as string
+ * @property {string} [userId] - Owner User ObjectId as string
  * @property {string} reminderId - Reference to Reminder
  * @property {string} scheduledAt - ISO 8601 UTC timestamp when notification should fire
  * @property {string} [attemptedAt] - ISO 8601 UTC timestamp when actually attempted
@@ -161,9 +179,20 @@ const MAX_RETRY_ATTEMPTS = 3;
 const BASE_RETRY_DELAY_MS = 5 * 60 * 1000; // 5 minutes
 
 /**
+ * Default advance notification offsets in minutes (24h, 2h, at deadline)
+ */
+const DEFAULT_REMIND_BEFORE_MINUTES = [1440, 120, 0];
+
+/**
+ * Default daily working capacity in minutes (4 hours)
+ */
+const DEFAULT_DAILY_CAPACITY_MINUTES = 240;
+
+/**
  * API route constants
  */
 const API_ROUTES = {
+  AUTH: '/api/auth',
   REMINDERS: '/api/reminders',
   NOTIFICATIONS: '/api/notifications',
   HEALTH: '/health'
@@ -186,6 +215,8 @@ module.exports = {
   NOTIFICATION_STATUS,
   MAX_RETRY_ATTEMPTS,
   BASE_RETRY_DELAY_MS,
+  DEFAULT_REMIND_BEFORE_MINUTES,
+  DEFAULT_DAILY_CAPACITY_MINUTES,
   API_ROUTES,
   SCHEDULER_JOB_TYPES
 };

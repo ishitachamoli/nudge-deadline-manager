@@ -1,12 +1,14 @@
 /**
  * Notification Routes
- * RESTful API routes for notification log operations.
+ * Authenticated, owner-scoped RESTful API routes for notification log operations.
  */
 
 const express = require('express');
 const router = express.Router();
-const { NotificationLog } = require('../models');
+const { z } = require('zod');
+const { NotificationLog, Reminder } = require('../models');
 const {
+  requireAuth,
   validate,
   listNotificationsQuerySchema,
   objectIdSchema,
@@ -14,10 +16,24 @@ const {
 } = require('../middleware');
 const { ApiResponse, NOTIFICATION_STATUS } = require('@nudge/shared');
 
+const reminderIdParamSchema = z.object({
+  params: z.object({
+    reminderId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid reminder ID format')
+  })
+});
+
+router.use(requireAuth);
+
+/**
+ * Helper to fetch all reminder ObjectIds belonging to the authenticated user
+ */
+async function getUserReminderIds(userId) {
+  const reminders = await Reminder.find({ userId }).select('_id').lean();
+  return reminders.map(r => r._id);
+}
+
 /**
  * @route GET /api/notifications
- * @description List notification logs with filtering and pagination
- * @access Public
  */
 router.get(
   '/',
@@ -32,9 +48,28 @@ router.get(
       reminderId
     } = req.validated.query;
 
-    const filter = {};
+    const userReminderIds = await getUserReminderIds(req.user._id);
+
+    const filter = {
+      $or: [
+        { userId: req.user._id },
+        { reminderId: { $in: userReminderIds } }
+      ]
+    };
+
     if (status) filter.status = status;
-    if (reminderId) filter.reminderId = reminderId;
+    if (reminderId) {
+      const ownsReminder = userReminderIds.some(id => id.toString() === reminderId);
+      if (!ownsReminder) {
+        const { response, statusCode } = ApiResponse.success(
+          [],
+          'Notifications retrieved',
+          { page, limit, total: 0, totalPages: 0 }
+        );
+        return res.status(statusCode).json(response);
+      }
+      filter.reminderId = reminderId;
+    }
 
     const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
     const skip = (page - 1) * limit;
@@ -58,16 +93,47 @@ router.get(
 );
 
 /**
+ * @route GET /api/notifications/reminder/:reminderId
+ */
+router.get(
+  '/reminder/:reminderId',
+  validate(reminderIdParamSchema),
+  asyncHandler(async (req, res) => {
+    const reminder = await Reminder.findOne({
+      _id: req.validated.params.reminderId,
+      userId: req.user._id
+    });
+
+    if (!reminder) {
+      const { response, statusCode } = ApiResponse.notFound('Reminder');
+      return res.status(statusCode).json(response);
+    }
+
+    const notifications = await NotificationLog.find({ reminderId: reminder._id })
+      .sort({ scheduledAt: 1 })
+      .populate('reminderId', 'title category dueDate');
+
+    const { response, statusCode } = ApiResponse.success(notifications, 'Notifications retrieved');
+    res.status(statusCode).json(response);
+  })
+);
+
+/**
  * @route GET /api/notifications/:id
- * @description Get a single notification log by ID
- * @access Public
  */
 router.get(
   '/:id',
   validate(objectIdSchema),
   asyncHandler(async (req, res) => {
-    const notification = await NotificationLog.findById(req.validated.params.id)
-      .populate('reminderId', 'title category dueDate priority status');
+    const userReminderIds = await getUserReminderIds(req.user._id);
+
+    const notification = await NotificationLog.findOne({
+      _id: req.validated.params.id,
+      $or: [
+        { userId: req.user._id },
+        { reminderId: { $in: userReminderIds } }
+      ]
+    }).populate('reminderId', 'title category dueDate priority status');
 
     if (!notification) {
       const { response, statusCode } = ApiResponse.notFound('Notification');
@@ -80,33 +146,21 @@ router.get(
 );
 
 /**
- * @route GET /api/notifications/reminder/:reminderId
- * @description Get all notifications for a specific reminder
- * @access Public
- */
-router.get(
-  '/reminder/:reminderId',
-  validate(objectIdSchema),
-  asyncHandler(async (req, res) => {
-    const notifications = await NotificationLog.find({ reminderId: req.validated.params.reminderId })
-      .sort({ scheduledAt: 1 })
-      .populate('reminderId', 'title category dueDate');
-
-    const { response, statusCode } = ApiResponse.success(notifications, 'Notifications retrieved');
-    res.status(statusCode).json(response);
-  })
-);
-
-/**
  * @route POST /api/notifications/:id/retry
- * @description Manually retry a failed notification
- * @access Public
  */
 router.post(
   '/:id/retry',
   validate(objectIdSchema),
   asyncHandler(async (req, res) => {
-    const notification = await NotificationLog.findById(req.validated.params.id);
+    const userReminderIds = await getUserReminderIds(req.user._id);
+
+    const notification = await NotificationLog.findOne({
+      _id: req.validated.params.id,
+      $or: [
+        { userId: req.user._id },
+        { reminderId: { $in: userReminderIds } }
+      ]
+    });
 
     if (!notification) {
       const { response, statusCode } = ApiResponse.notFound('Notification');
@@ -122,7 +176,6 @@ router.post(
       return res.status(statusCode).json(response);
     }
 
-    // Reset for retry
     notification.status = NOTIFICATION_STATUS.PENDING;
     notification.nextRetryAt = null;
     await notification.save();
