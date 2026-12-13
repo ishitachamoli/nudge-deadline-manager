@@ -4,8 +4,6 @@
  */
 
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { startServer } = require('./app');
-
 async function main() {
   console.log('╔═══════════════════════════════════════╗');
   console.log('║     Nudge API Server (Development)   ║');
@@ -25,9 +23,12 @@ async function main() {
 
     const uri = mongoServer.getUri();
     process.env.MONGODB_URI = uri;
-    console.log('[Server] MongoDB Memory Server ready');
+process.env.PORT = process.env.PORT || '3000';
 
-    await startServer();
+console.log('[Server] MongoDB Memory Server ready');
+
+const { startServer } = require('./app');
+await startServer();
   } catch (error) {
     console.error('[Server] Failed to start:', error.message);
     if (mongoServer) await mongoServer.stop();

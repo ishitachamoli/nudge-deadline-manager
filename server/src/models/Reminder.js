@@ -230,6 +230,20 @@ const reminderSchema = new mongoose.Schema({
     default: REMINDER_PRIORITY.MEDIUM,
     index: true
   },
+  estimatedMinutes: {
+    type: Number,
+    min: [1, 'Estimated minutes must be positive'],
+    default: null
+  },
+  remindBeforeMinutes: {
+    type: [Number],
+    default: [1440, 120, 0],
+    validate: {
+      validator: values => Array.isArray(values) && values.every(v => Number.isInteger(v) && v >= 0) && new Set(values).size === values.length,
+      message: 'Reminder offsets must be unique non-negative integers'
+    }
+  },
+  completedAt: { type: Date, default: null },
   status: {
     type: String,
     enum: {

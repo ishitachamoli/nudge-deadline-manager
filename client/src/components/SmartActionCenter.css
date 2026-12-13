@@ -1,0 +1,273 @@
+
+.smart-action-center {
+  /* Match the dashboard's content width so these cards align with
+     Upcoming/Overdue tables and the Notification History card. */
+  width: 100%;
+  max-width: var(--content-width);
+  box-sizing: border-box;
+  padding: 0 1.5rem;
+  margin: 2rem auto 0;
+  color: #f5f3ff;
+}
+
+.smart-action-header,
+.smart-feasibility-top,
+.smart-recommendations-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.smart-action-eyebrow,
+.smart-card-label {
+  color: #a78bfa;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.smart-action-header h2 {
+  margin: 0.5rem 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.smart-action-header p,
+.smart-capacity-card p,
+.smart-feasibility-card p {
+  color: rgba(235, 231, 255, 0.62);
+  font-size: 0.88rem;
+}
+
+.smart-refresh-button {
+  padding: 0.7rem 1rem;
+  color: #e9ddff;
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.smart-refresh-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.smart-capacity-card,
+.smart-feasibility-card,
+.smart-recommendations-card {
+  margin-top: 1.2rem;
+  padding: 1.5rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius-lg, 18px);
+  backdrop-filter: blur(18px);
+}
+
+.smart-capacity-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+}
+
+.smart-capacity-card h3 {
+  margin: 0.5rem 0;
+  font-size: 1.8rem;
+}
+
+.smart-capacity-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 190px;
+}
+
+.smart-capacity-control label,
+.smart-capacity-control span {
+  color: rgba(235, 231, 255, 0.65);
+  font-size: 0.75rem;
+}
+
+.smart-capacity-control input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  color: white;
+  background: rgba(10, 8, 20, 0.7);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  border-radius: 9px;
+  font: inherit;
+}
+
+.smart-feasibility-card.feasible {
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+.smart-feasibility-card.overloaded {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.smart-feasibility-card.unknown {
+  border-color: rgba(167, 139, 250, 0.3);
+}
+
+.smart-feasibility-card h3 {
+  margin: 0.5rem 0;
+  font-size: 1.25rem;
+}
+
+.smart-status-indicator {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+  font-size: 1.4rem;
+}
+
+.feasible .smart-status-indicator {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.overloaded .smart-status-indicator {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.smart-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1.5rem;
+}
+
+.smart-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.035);
+  border-radius: 12px;
+}
+
+.smart-metric span {
+  color: rgba(235, 231, 255, 0.55);
+  font-size: 0.73rem;
+}
+
+.smart-metric strong {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.smart-loading-message {
+  color: #c4b5fd !important;
+}
+
+.smart-error-message {
+  color: #fca5a5 !important;
+}
+
+.smart-recommendations-card h3 {
+  margin: 0.5rem 0 0;
+}
+
+.smart-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.smart-empty-icon {
+  color: #a78bfa;
+  font-size: 1.8rem;
+}
+
+.smart-empty-state p,
+.smart-recommendation-item p {
+  color: rgba(235, 231, 255, 0.55);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.smart-recommendations-list {
+  margin-top: 1rem;
+}
+
+.smart-recommendation-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.smart-recommendation-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: #c4b5fd;
+}
+
+@media (max-width: 700px) {
+  .smart-action-center {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+
+  .smart-capacity-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .smart-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .smart-action-header {
+    align-items: flex-start;
+  }
+
+  .smart-recommendation-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .smart-recommendation-meta {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  .smart-action-center {
+    padding-right: 0.9rem;
+    padding-left: 0.9rem;
+  }
+
+  .smart-capacity-card,
+  .smart-feasibility-card,
+  .smart-recommendations-card {
+    padding: 1.1rem;
+    border-radius: 14px;
+  }
+
+  .smart-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .smart-action-header {
+    flex-direction: column;
+  }
+}
