@@ -16,7 +16,9 @@ const createReminderSchema = z.object({
     category: z.enum(Object.values(REMINDER_CATEGORY)).optional().default(REMINDER_CATEGORY.OTHER),
     dueDate: z.string().datetime({ offset: true }, 'Due date must be a valid ISO 8601 datetime'),
     timezone: z.string().optional(),
-    priority: z.enum(Object.values(REMINDER_PRIORITY)).optional().default(REMINDER_PRIORITY.MEDIUM)
+    priority: z.enum(Object.values(REMINDER_PRIORITY)).optional().default(REMINDER_PRIORITY.MEDIUM),
+    estimatedMinutes: z.number().int().positive().nullable().optional().default(null),
+    remindBeforeMinutes: z.array(z.number().int().nonnegative()).refine(a => new Set(a).size === a.length, 'Offsets must be unique').optional().default([1440, 120, 0])
   })
 });
 
@@ -31,10 +33,16 @@ const updateReminderSchema = z.object({
     dueDate: z.string().datetime({ offset: true }, 'Due date must be a valid ISO 8601 datetime').optional(),
     timezone: z.string().optional(),
     priority: z.enum(Object.values(REMINDER_PRIORITY)).optional(),
-    status: z.enum(Object.values(REMINDER_STATUS)).optional()
+    status: z.enum(Object.values(REMINDER_STATUS)).optional(),
+    estimatedMinutes: z.number().int().positive().nullable().optional(),
+    remindBeforeMinutes: z.array(z.number().int().nonnegative()).refine(a => new Set(a).size === a.length, 'Offsets must be unique').optional()
   }).refine(data => Object.keys(data).length > 0, {
     message: 'At least one field must be provided for update'
   })
+});
+
+const smartQuerySchema = z.object({
+  query: z.object({ dailyCapacityMinutes: z.coerce.number().int().min(60).max(1440).default(240) })
 });
 
 /**
@@ -115,5 +123,6 @@ module.exports = {
   updateReminderSchema,
   objectIdSchema,
   listRemindersQuerySchema,
+  smartQuerySchema,
   listNotificationsQuerySchema
 };

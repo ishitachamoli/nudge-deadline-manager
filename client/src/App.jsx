@@ -5,6 +5,7 @@ import SpotlightCard from './components/SpotlightCard';
 import DepthCarousel from './components/DepthCarousel';
 import CountUp from './components/CountUp/CountUp';
 import GlareHover from './components/GlareHover';
+import SmartActionCenter from './components/SmartActionCenter';
 import api from './services/api';
 
 /* =========================================
@@ -893,7 +894,58 @@ const ReminderModal = ({
               </select>
             </div>
           </div>
+<div className="form-group">
+  <label htmlFor="estimatedMinutes" className="label">
+    Estimated Duration (minutes)
+  </label>
+  <input
+    type="number"
+    id="estimatedMinutes"
+    name="estimatedMinutes"
+    className="input"
+    value={formData.estimatedMinutes}
+    onChange={handleChange}
+    placeholder="e.g. 60"
+    min="1"
+    step="1"
+  />
+  <p className="text-xs text-gray-500 mt-1">
+    How long do you expect this task to take? Leave blank if unknown.
+  </p>
+</div>
+<div className="form-group">
+  <label className="label">Remind Me Before</label>
+  <div className="flex flex-wrap gap-3">
+    {[
+      { value: 1440, label: '1 day' },
+      { value: 120, label: '2 hours' },
+      { value: 60, label: '1 hour' },
+      { value: 30, label: '30 minutes' },
+      { value: 0, label: 'At deadline' }
+    ].map(option => (
+      <label key={option.value} className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={(formData.remindBeforeMinutes || []).includes(option.value)}
+          onChange={(e) => {
+            const current = formData.remindBeforeMinutes || [];
+            const updated = e.target.checked
+              ? [...current, option.value]
+              : current.filter(value => value !== option.value);
 
+            handleChange({
+              target: {
+                name: 'remindBeforeMinutes',
+                value: updated
+              }
+            });
+          }}
+        />
+        {option.label}
+      </label>
+    ))}
+  </div>
+</div>
           <div className="form-group">
             <label htmlFor="dueDate" className="label">Due Date & Time *</label>
             <input
@@ -948,16 +1000,28 @@ function App() {
   const [showModal, setShowModal] = useState(false);
   const [editingReminder, setEditingReminder] = useState(null);
   const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    category: 'other',
-    dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    priority: 'medium'
-  });
+  title: '',
+  description: '',
+  category: 'other',
+  dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  priority: 'medium',
+  estimatedMinutes: '',
+  remindBeforeMinutes: [1440, 120, 0]
+});
   const [formErrors, setFormErrors] = useState({});
   const [scrollY, setScrollY] = useState(0);
+const [dailyCapacityMinutes, setDailyCapacityMinutes] = useState(() => {
+  const saved = Number(localStorage.getItem('nudgeDailyCapacity'));
+  return Number.isInteger(saved) && saved >= 60 && saved <= 1440
+    ? saved
+    : 240;
+});
 
+const [feasibility, setFeasibility] = useState(null);
+const [smartLoading, setSmartLoading] = useState(false);
+const [smartError, setSmartError] = useState(null);
+const [recommendations, setRecommendations] = useState([]);
   const fetchReminders = useCallback(async () => {
     try {
       setLoading(true);
@@ -978,11 +1042,36 @@ function App() {
       console.error('Failed to fetch notifications:', err);
     }
   }, []);
+const fetchFeasibility = useCallback(async () => {
+  try {
+    setSmartLoading(true);
+    setSmartError(null);
 
+    const [feasibilityData, recommendationData] = await Promise.all([
+      api.reminders.feasibility(dailyCapacityMinutes),
+      api.reminders.recommendations(dailyCapacityMinutes)
+    ]);
+    setFeasibility(feasibilityData.data || feasibilityData);
+    setRecommendations(recommendationData.data || recommendationData || []);
+  } catch (err) {
+    setSmartError(
+      err.message || 'Unable to calculate workload feasibility.'
+    );
+  } finally {
+    setSmartLoading(false);
+  }
+}, [dailyCapacityMinutes]);
   useEffect(() => {
     fetchReminders();
     fetchNotifications();
   }, [fetchReminders, fetchNotifications]);
+  useEffect(() => {
+  fetchFeasibility();
+}, [fetchFeasibility]);
+const handleCapacityChange = (value) => {
+  setDailyCapacityMinutes(value);
+  localStorage.setItem('nudgeDailyCapacity', String(value));
+};
 
   useEffect(() => {
     const onScroll = () => setScrollY(window.scrollY);
@@ -1001,13 +1090,18 @@ function App() {
     const errors = {};
     if (!formData.title.trim()) errors.title = 'Title is required';
     if (!formData.dueDate) errors.dueDate = 'Due date is required';
+    if (formData.estimatedMinutes !== '' && (!Number.isInteger(Number(formData.estimatedMinutes)) || Number(formData.estimatedMinutes) < 1)) errors.estimatedMinutes = 'Enter a positive whole number of minutes';
     if (errors.title || errors.dueDate) { setFormErrors(errors); return; }
     try {
       setLoading(true);
       // Convert datetime-local into a valid ISO datetime
 const payload = {
   ...formData,
-  dueDate: new Date(formData.dueDate).toISOString()
+  dueDate: new Date(formData.dueDate).toISOString(),
+  estimatedMinutes: formData.estimatedMinutes === ''
+    ? null
+    : Number(formData.estimatedMinutes),
+  remindBeforeMinutes: formData.remindBeforeMinutes || [1440, 120, 0]
 };
 
 if (editingReminder) {
@@ -1016,21 +1110,26 @@ if (editingReminder) {
   await api.reminders.create(payload);
 }
       closeModal();
-      fetchReminders();
+fetchReminders();
+fetchFeasibility();
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   };
 
-  const openCreateModal = () => {
-    setEditingReminder(null);
-    setFormData({
-      title: '', description: '', category: 'other',
-      dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      priority: 'medium'
-    });
-    setShowModal(true);
-  };
+ const openCreateModal = () => {
+  setEditingReminder(null);
+  setFormData({
+    title: '',
+    description: '',
+    category: 'other',
+    dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    priority: 'medium',
+    estimatedMinutes: '',
+    remindBeforeMinutes: [1440, 120, 0]
+  });
+  setShowModal(true);
+};
 
   const openEditModal = (reminder) => {
     setEditingReminder(reminder);
@@ -1040,7 +1139,9 @@ if (editingReminder) {
       category: reminder.category,
       dueDate: new Date(reminder.dueDate).toISOString().slice(0, 16),
       timezone: reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
-      priority: reminder.priority
+      priority: reminder.priority,
+      estimatedMinutes: reminder.estimatedMinutes ?? '',
+      remindBeforeMinutes: reminder.remindBeforeMinutes ?? [1440, 120, 0]
     });
     setShowModal(true);
   };
@@ -1053,12 +1154,20 @@ if (editingReminder) {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this reminder?')) return;
-    try { await api.reminders.delete(id); fetchReminders(); }
+   try {
+  await api.reminders.delete(id);
+  fetchReminders();
+  fetchFeasibility();
+}
     catch (err) { setError(err.message); }
   };
 
   const handleComplete = async (id) => {
-    try { await api.reminders.complete(id); fetchReminders(); }
+   try {
+  await api.reminders.complete(id);
+  fetchReminders();
+  fetchFeasibility();
+}
     catch (err) { setError(err.message); }
   };
 
@@ -1117,6 +1226,16 @@ if (editingReminder) {
 
 {/* Stats with CountUp */}
 <CinematicStats reminders={reminders} />
+{/* Smart Action Centre */}
+<SmartActionCenter
+  feasibility={feasibility}
+  dailyCapacityMinutes={dailyCapacityMinutes}
+  onCapacityChange={handleCapacityChange}
+  onRefresh={fetchFeasibility}
+  loading={smartLoading}
+  error={smartError}
+  recommendations={recommendations}
+/>
 
 {/* Dashboard — Functional Core */}
       <Dashboard

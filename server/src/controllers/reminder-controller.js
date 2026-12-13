@@ -82,6 +82,18 @@ const deleteReminder = asyncHandler(async (req, res) => {
   res.status(statusCode).json(response);
 });
 
+const getWorkloadFeasibility = asyncHandler(async (req, res) => {
+  const result = await reminderService.getWorkloadFeasibility(req.validated.query.dailyCapacityMinutes);
+  const { response, statusCode } = ApiResponse.success(result, 'Workload feasibility calculated');
+  res.status(statusCode).json(response);
+});
+
+const getRecommendations = asyncHandler(async (req, res) => {
+  const result = await reminderService.getRecommendations(req.validated.query.dailyCapacityMinutes);
+  const { response, statusCode } = ApiResponse.success(result, 'Recommendations retrieved');
+  res.status(statusCode).json(response);
+});
+
 /**
  * GET /api/reminders/stats
  * Get reminder statistics
@@ -99,5 +111,7 @@ module.exports = {
   updateReminder,
   completeReminder,
   deleteReminder,
-  getReminderStats
+  getReminderStats,
+  getWorkloadFeasibility,
+  getRecommendations
 };

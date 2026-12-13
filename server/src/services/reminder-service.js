@@ -16,6 +16,8 @@ async function createReminder(data) {
     dueDate: new Date(data.dueDate),
     timezone: data.timezone,
     priority: data.priority,
+    estimatedMinutes: data.estimatedMinutes ?? null,
+    remindBeforeMinutes: data.remindBeforeMinutes ?? [1440, 120, 0],
     status: REMINDER_STATUS.PENDING
   });
 
@@ -100,6 +102,7 @@ async function updateReminder(id, data) {
 
   if (dueDateChanged && reminder.status !== REMINDER_STATUS.PENDING) {
     reminder.status = REMINDER_STATUS.PENDING;
+    reminder.completedAt = null;
   }
 
   await reminder.save();
@@ -146,6 +149,7 @@ async function completeReminder(id) {
   }
 
   reminder.status = REMINDER_STATUS.COMPLETED;
+  reminder.completedAt = new Date();
   await reminder.save();
 
   return reminder;
@@ -162,6 +166,56 @@ async function getOverdueReminders() {
 
 async function getUpcomingReminders(limit = 50) {
   return Reminder.findUpcoming(limit);
+}
+
+
+async function getWorkloadFeasibility(dailyCapacityMinutes = 240) {
+  const pending = await Reminder.find({ status: REMINDER_STATUS.PENDING }).sort({ dueDate: 1 });
+  const now = new Date();
+  const overdueCount = pending.filter(r => r.dueDate < now).length;
+  const unknownEffortCount = pending.filter(r => !Number.isFinite(r.estimatedMinutes) || r.estimatedMinutes <= 0).length;
+  const known = pending.filter(r => Number.isFinite(r.estimatedMinutes) && r.estimatedMinutes > 0);
+  const dailyLoads = new Map();
+  for (const reminder of known) {
+    const day = new Date(reminder.dueDate); day.setHours(0,0,0,0);
+    const key = day.toISOString();
+    dailyLoads.set(key, (dailyLoads.get(key) || 0) + reminder.estimatedMinutes);
+  }
+  let firstConflictAt = null;
+  let excessMinutes = 0;
+  let cumulativeEffort = 0;
+  for (const reminder of known) {
+    cumulativeEffort += reminder.estimatedMinutes;
+    const daysAvailable = Math.max(1, Math.ceil((reminder.dueDate - now) / 86400000));
+    const available = daysAvailable * dailyCapacityMinutes;
+    if (!firstConflictAt && cumulativeEffort > available) firstConflictAt = reminder.dueDate;
+  }
+  for (const load of dailyLoads.values()) excessMinutes = Math.max(excessMinutes, load - dailyCapacityMinutes);
+  excessMinutes = Math.max(0, excessMinutes);
+  return {
+    feasible: unknownEffortCount > 0 ? null : firstConflictAt ? false : true,
+    firstConflictAt,
+    excessMinutes,
+    unknownEffortCount,
+    overdueCount
+  };
+}
+
+async function getRecommendations(dailyCapacityMinutes = 240) {
+  const pending = await Reminder.find({ status: REMINDER_STATUS.PENDING }).sort({ dueDate: 1 });
+  const now = Date.now();
+  const rank = { high: 3, medium: 2, low: 1 };
+  return pending.map(reminder => {
+    const hoursLeft = (new Date(reminder.dueDate).getTime() - now) / 3600000;
+    const overdue = hoursLeft < 0;
+    const urgency = overdue ? 100 : Math.max(0, 72 - hoursLeft / 3);
+    const priorityScore = (rank[reminder.priority] || 1) * 8;
+    const effort = reminder.estimatedMinutes;
+    const score = Math.round(urgency + priorityScore + (effort ? Math.max(0, 15 - effort / dailyCapacityMinutes * 15) : 0));
+    const riskLevel = overdue || score >= 85 ? 'high' : score >= 55 ? 'medium' : 'low';
+    const reason = overdue ? 'This task is overdue and needs attention.' : hoursLeft <= 24 ? 'The deadline is approaching.' : reminder.priority === 'high' ? 'Marked as high priority.' : effort == null ? 'Add an effort estimate to improve planning.' : 'Ranked by deadline, priority, and estimated effort.';
+    return { ...reminder.toObject(), score, riskLevel, reason, effortUnknown: effort == null };
+  }).sort((a,b) => b.score - a.score);
 }
 
 async function getReminderStats() {
@@ -187,5 +241,7 @@ module.exports = {
   deleteReminder,
   getOverdueReminders,
   getUpcomingReminders,
-  getReminderStats
+  getReminderStats,
+  getWorkloadFeasibility,
+  getRecommendations
 };

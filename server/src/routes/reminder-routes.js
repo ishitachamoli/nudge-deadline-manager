@@ -11,7 +11,8 @@ const {
   createReminderSchema,
   updateReminderSchema,
   objectIdSchema,
-  listRemindersQuerySchema
+  listRemindersQuerySchema,
+  smartQuerySchema
 } = require('../middleware');
 
 /**
@@ -41,6 +42,9 @@ router.get(
  * @description Get reminder statistics
  * @access Public
  */
+router.get('/feasibility', validate(smartQuerySchema), reminderController.getWorkloadFeasibility);
+router.get('/recommendations', validate(smartQuerySchema), reminderController.getRecommendations);
+
 router.get(
   '/stats',
   reminderController.getReminderStats
