@@ -1,12 +1,15 @@
 /**
  * Reminder Service Unit Tests
- * Tests business logic functions in isolation
+ * Tests owner-scoped business logic functions in isolation
  */
 
+const mongoose = require('mongoose');
 const reminderService = require('../../src/services/reminder-service');
 const { Reminder } = require('../../src/models');
 const { REMINDER_STATUS, REMINDER_PRIORITY, REMINDER_CATEGORY } = require('@nudge/shared');
 const { NotFoundError, AppError } = require('../../src/middleware');
+
+const testUserId = new mongoose.Types.ObjectId();
 
 describe('Reminder Service', () => {
   describe('createReminder', () => {
@@ -16,9 +19,10 @@ describe('Reminder Service', () => {
         dueDate: new Date(Date.now() + 3600000).toISOString()
       };
 
-      const reminder = await reminderService.createReminder(data);
+      const reminder = await reminderService.createReminder(testUserId, data);
 
       expect(reminder).toBeDefined();
+      expect(reminder.userId.toString()).toBe(testUserId.toString());
       expect(reminder.title).toBe('Test Reminder');
       expect(reminder.status).toBe(REMINDER_STATUS.PENDING);
       expect(reminder.priority).toBe(REMINDER_PRIORITY.MEDIUM);
@@ -33,21 +37,23 @@ describe('Reminder Service', () => {
         category: REMINDER_CATEGORY.WORK,
         dueDate: new Date(Date.now() + 7200000).toISOString(),
         timezone: 'America/New_York',
-        priority: REMINDER_PRIORITY.HIGH
+        priority: REMINDER_PRIORITY.HIGH,
+        estimatedMinutes: 90
       };
 
-      const reminder = await reminderService.createReminder(data);
+      const reminder = await reminderService.createReminder(testUserId, data);
 
       expect(reminder.title).toBe('Full Reminder');
       expect(reminder.description).toBe('Description here');
       expect(reminder.category).toBe(REMINDER_CATEGORY.WORK);
       expect(reminder.timezone).toBe('America/New_York');
       expect(reminder.priority).toBe(REMINDER_PRIORITY.HIGH);
+      expect(reminder.estimatedMinutes).toBe(90);
     });
 
     it('should convert dueDate string to Date object', async () => {
       const dueDate = new Date(Date.now() + 3600000).toISOString();
-      const reminder = await reminderService.createReminder({
+      const reminder = await reminderService.createReminder(testUserId, {
         title: 'Test',
         dueDate
       });
@@ -60,11 +66,12 @@ describe('Reminder Service', () => {
   describe('getReminderById', () => {
     it('should return reminder when found', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Find Me',
         dueDate: new Date(Date.now() + 3600000)
       });
 
-      const reminder = await reminderService.getReminderById(created.id);
+      const reminder = await reminderService.getReminderById(testUserId, created.id);
 
       expect(reminder.id).toBe(created.id);
       expect(reminder.title).toBe('Find Me');
@@ -73,7 +80,7 @@ describe('Reminder Service', () => {
     it('should throw NotFoundError for non-existent ID', async () => {
       const fakeId = '507f1f77bcf86cd799439011';
 
-      await expect(reminderService.getReminderById(fakeId))
+      await expect(reminderService.getReminderById(testUserId, fakeId))
         .rejects
         .toThrow(NotFoundError);
     });
@@ -86,15 +93,15 @@ describe('Reminder Service', () => {
       const yesterday = new Date(now.getTime() - 86400000);
 
       await Reminder.create([
-        { title: 'Pending 1', dueDate: tomorrow, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.HIGH, category: REMINDER_CATEGORY.WORK },
-        { title: 'Pending 2', dueDate: tomorrow, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.LOW, category: REMINDER_CATEGORY.PERSONAL },
-        { title: 'Completed', dueDate: yesterday, status: REMINDER_STATUS.COMPLETED, priority: REMINDER_PRIORITY.MEDIUM, category: REMINDER_CATEGORY.STUDY },
-        { title: 'Overdue', dueDate: yesterday, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.HIGH, category: REMINDER_CATEGORY.HEALTH }
+        { userId: testUserId, title: 'Pending 1', dueDate: tomorrow, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.HIGH, category: REMINDER_CATEGORY.WORK },
+        { userId: testUserId, title: 'Pending 2', dueDate: tomorrow, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.LOW, category: REMINDER_CATEGORY.PERSONAL },
+        { userId: testUserId, title: 'Completed', dueDate: yesterday, status: REMINDER_STATUS.COMPLETED, priority: REMINDER_PRIORITY.MEDIUM, category: REMINDER_CATEGORY.STUDY },
+        { userId: testUserId, title: 'Overdue', dueDate: yesterday, status: REMINDER_STATUS.PENDING, priority: REMINDER_PRIORITY.HIGH, category: REMINDER_CATEGORY.HEALTH }
       ]);
     });
 
     it('should return paginated results', async () => {
-      const result = await reminderService.listReminders({ page: 1, limit: 2 });
+      const result = await reminderService.listReminders(testUserId, { page: 1, limit: 2 });
 
       expect(result.data).toHaveLength(2);
       expect(result.meta.page).toBe(1);
@@ -104,28 +111,28 @@ describe('Reminder Service', () => {
     });
 
     it('should filter by status', async () => {
-      const result = await reminderService.listReminders({ status: REMINDER_STATUS.PENDING });
+      const result = await reminderService.listReminders(testUserId, { status: REMINDER_STATUS.PENDING });
 
       expect(result.data).toHaveLength(3);
       result.data.forEach(r => expect(r.status).toBe(REMINDER_STATUS.PENDING));
     });
 
     it('should filter by category', async () => {
-      const result = await reminderService.listReminders({ category: REMINDER_CATEGORY.WORK });
+      const result = await reminderService.listReminders(testUserId, { category: REMINDER_CATEGORY.WORK });
 
       expect(result.data).toHaveLength(1);
       expect(result.data[0].category).toBe(REMINDER_CATEGORY.WORK);
     });
 
     it('should filter by priority', async () => {
-      const result = await reminderService.listReminders({ priority: REMINDER_PRIORITY.HIGH });
+      const result = await reminderService.listReminders(testUserId, { priority: REMINDER_PRIORITY.HIGH });
 
       expect(result.data).toHaveLength(2);
       result.data.forEach(r => expect(r.priority).toBe(REMINDER_PRIORITY.HIGH));
     });
 
     it('should sort by dueDate ascending by default', async () => {
-      const result = await reminderService.listReminders({ sortBy: 'dueDate', sortOrder: 'asc' });
+      const result = await reminderService.listReminders(testUserId, { sortBy: 'dueDate', sortOrder: 'asc' });
 
       for (let i = 1; i < result.data.length; i++) {
         expect(result.data[i].dueDate.getTime()).toBeGreaterThanOrEqual(result.data[i - 1].dueDate.getTime());
@@ -133,18 +140,17 @@ describe('Reminder Service', () => {
     });
 
     it('should sort by priority descending', async () => {
-      // Create test data with known priorities using unique category for isolation
-      const fixedNow = new Date('2026-11-12T10:00:00.000Z');
-      const testCategory = REMINDER_CATEGORY.OTHER; // Not used in beforeEach
+      const now = new Date();
+      const testCategory = REMINDER_CATEGORY.OTHER;
 
       await Reminder.create([
-        { title: 'Low', dueDate: new Date(fixedNow.getTime() + 3600000), priority: REMINDER_PRIORITY.LOW, status: REMINDER_STATUS.PENDING, category: testCategory },
-        { title: 'High 1', dueDate: new Date(fixedNow.getTime() + 7200000), priority: REMINDER_PRIORITY.HIGH, status: REMINDER_STATUS.PENDING, category: testCategory },
-        { title: 'Medium', dueDate: new Date(fixedNow.getTime() + 10800000), priority: REMINDER_PRIORITY.MEDIUM, status: REMINDER_STATUS.PENDING, category: testCategory },
-        { title: 'High 2', dueDate: new Date(fixedNow.getTime() + 14400000), priority: REMINDER_PRIORITY.HIGH, status: REMINDER_STATUS.PENDING, category: testCategory },
+        { userId: testUserId, title: 'Low', dueDate: new Date(now.getTime() + 3600000), priority: REMINDER_PRIORITY.LOW, status: REMINDER_STATUS.PENDING, category: testCategory },
+        { userId: testUserId, title: 'High 1', dueDate: new Date(now.getTime() + 7200000), priority: REMINDER_PRIORITY.HIGH, status: REMINDER_STATUS.PENDING, category: testCategory },
+        { userId: testUserId, title: 'Medium', dueDate: new Date(now.getTime() + 10800000), priority: REMINDER_PRIORITY.MEDIUM, status: REMINDER_STATUS.PENDING, category: testCategory },
+        { userId: testUserId, title: 'High 2', dueDate: new Date(now.getTime() + 14400000), priority: REMINDER_PRIORITY.HIGH, status: REMINDER_STATUS.PENDING, category: testCategory },
       ]);
 
-      const result = await reminderService.listReminders({
+      const result = await reminderService.listReminders(testUserId, {
         sortBy: 'priority',
         sortOrder: 'desc',
         status: REMINDER_STATUS.PENDING,
@@ -156,7 +162,6 @@ describe('Reminder Service', () => {
         expect(priorityOrder[result.data[i].priority]).toBeLessThanOrEqual(priorityOrder[result.data[i - 1].priority]);
       }
 
-      // First items should be highest priority
       expect(result.data).toHaveLength(4);
       expect(result.data[0].priority).toBe(REMINDER_PRIORITY.HIGH);
       expect(result.data[1].priority).toBe(REMINDER_PRIORITY.HIGH);
@@ -168,12 +173,13 @@ describe('Reminder Service', () => {
   describe('updateReminder', () => {
     it('should update reminder fields', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Original',
         dueDate: new Date(Date.now() + 3600000),
         description: 'Old description'
       });
 
-      const { reminder, meta } = await reminderService.updateReminder(created.id, {
+      const { reminder, meta } = await reminderService.updateReminder(testUserId, created.id, {
         title: 'Updated',
         description: 'New description',
         priority: REMINDER_PRIORITY.HIGH
@@ -188,12 +194,13 @@ describe('Reminder Service', () => {
 
     it('should track dueDate change for scheduler integration', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Reschedule Me',
         dueDate: new Date(Date.now() + 3600000)
       });
 
       const newDueDate = new Date(Date.now() + 7200000).toISOString();
-      const { reminder, meta } = await reminderService.updateReminder(created.id, {
+      const { reminder, meta } = await reminderService.updateReminder(testUserId, created.id, {
         dueDate: newDueDate
       });
 
@@ -204,12 +211,13 @@ describe('Reminder Service', () => {
 
     it('should reset status to pending when rescheduling completed reminder', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Completed',
         dueDate: new Date(Date.now() - 3600000),
         status: REMINDER_STATUS.COMPLETED
       });
 
-      const { reminder, meta } = await reminderService.updateReminder(created.id, {
+      const { reminder, meta } = await reminderService.updateReminder(testUserId, created.id, {
         dueDate: new Date(Date.now() + 3600000).toISOString()
       });
 
@@ -219,7 +227,7 @@ describe('Reminder Service', () => {
     });
 
     it('should throw NotFoundError for non-existent ID', async () => {
-      await expect(reminderService.updateReminder('507f1f77bcf86cd799439011', { title: 'X' }))
+      await expect(reminderService.updateReminder(testUserId, '507f1f77bcf86cd799439011', { title: 'X' }))
         .rejects
         .toThrow(NotFoundError);
     });
@@ -228,36 +236,40 @@ describe('Reminder Service', () => {
   describe('completeReminder', () => {
     it('should mark pending reminder as completed', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'To Complete',
         dueDate: new Date(Date.now() + 3600000),
         status: REMINDER_STATUS.PENDING
       });
 
-      const reminder = await reminderService.completeReminder(created.id);
+      const reminder = await reminderService.completeReminder(testUserId, created.id);
 
       expect(reminder.status).toBe(REMINDER_STATUS.COMPLETED);
+      expect(reminder.completedAt).toBeInstanceOf(Date);
     });
 
     it('should be idempotent for already completed reminder', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Already Done',
         dueDate: new Date(Date.now() - 3600000),
         status: REMINDER_STATUS.COMPLETED
       });
 
-      const reminder = await reminderService.completeReminder(created.id);
+      const reminder = await reminderService.completeReminder(testUserId, created.id);
 
       expect(reminder.status).toBe(REMINDER_STATUS.COMPLETED);
     });
 
     it('should throw error for cancelled reminder', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'Cancelled',
         dueDate: new Date(Date.now() + 3600000),
         status: REMINDER_STATUS.CANCELLED
       });
 
-      await expect(reminderService.completeReminder(created.id))
+      await expect(reminderService.completeReminder(testUserId, created.id))
         .rejects
         .toThrow(AppError);
     });
@@ -266,18 +278,19 @@ describe('Reminder Service', () => {
   describe('deleteReminder', () => {
     it('should delete reminder', async () => {
       const created = await Reminder.create({
+        userId: testUserId,
         title: 'To Delete',
         dueDate: new Date(Date.now() + 3600000)
       });
 
-      await reminderService.deleteReminder(created.id);
+      await reminderService.deleteReminder(testUserId, created.id);
 
       const found = await Reminder.findById(created.id);
       expect(found).toBeNull();
     });
 
     it('should throw NotFoundError for non-existent ID', async () => {
-      await expect(reminderService.deleteReminder('507f1f77bcf86cd799439011'))
+      await expect(reminderService.deleteReminder(testUserId, '507f1f77bcf86cd799439011'))
         .rejects
         .toThrow(NotFoundError);
     });
@@ -285,24 +298,19 @@ describe('Reminder Service', () => {
 
   describe('getOverdueReminders', () => {
     it('should return only overdue pending reminders', async () => {
-      const fixedNow = new Date('2026-11-12T10:00:00.000Z');
-      const yesterday = new Date(fixedNow.getTime() - 86400000);
-      const hourAgo = new Date(fixedNow.getTime() - 3600000);
-      const tomorrow = new Date(fixedNow.getTime() + 86400000);
+      const now = new Date();
+      const yesterday = new Date(now.getTime() - 86400000);
+      const hourAgo = new Date(now.getTime() - 3600000);
+      const tomorrow = new Date(now.getTime() + 86400000);
 
       await Reminder.create([
-        { title: 'Overdue 1', dueDate: yesterday, status: REMINDER_STATUS.PENDING },
-        { title: 'Overdue 2', dueDate: hourAgo, status: REMINDER_STATUS.PENDING },
-        { title: 'Future', dueDate: tomorrow, status: REMINDER_STATUS.PENDING },
-        { title: 'Completed Overdue', dueDate: yesterday, status: REMINDER_STATUS.COMPLETED }
+        { userId: testUserId, title: 'Overdue 1', dueDate: yesterday, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Overdue 2', dueDate: hourAgo, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Future', dueDate: tomorrow, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Completed Overdue', dueDate: yesterday, status: REMINDER_STATUS.COMPLETED }
       ]);
 
-      // Use the model's findOverdue which uses current time
-      // We need to ensure our fixed dates are actually in the past
-      const overdue = await Reminder.find({
-        status: REMINDER_STATUS.PENDING,
-        dueDate: { $lt: new Date() }
-      }).sort({ dueDate: 1 });
+      const overdue = await reminderService.getOverdueReminders(testUserId);
 
       expect(overdue).toHaveLength(2);
       overdue.forEach(r => {
@@ -320,16 +328,13 @@ describe('Reminder Service', () => {
       const past = new Date(now.getTime() - 3600000);
 
       await Reminder.create([
-        { title: 'Soon', dueDate: soon, status: REMINDER_STATUS.PENDING },
-        { title: 'Later', dueDate: later, status: REMINDER_STATUS.PENDING },
-        { title: 'Overdue', dueDate: past, status: REMINDER_STATUS.PENDING },
-        { title: 'Completed', dueDate: soon, status: REMINDER_STATUS.COMPLETED }
+        { userId: testUserId, title: 'Soon', dueDate: soon, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Later', dueDate: later, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Overdue', dueDate: past, status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Completed', dueDate: soon, status: REMINDER_STATUS.COMPLETED }
       ]);
 
-      const upcoming = await Reminder.find({
-        status: REMINDER_STATUS.PENDING,
-        dueDate: { $gte: now }
-      }).sort({ dueDate: 1 }).limit(10);
+      const upcoming = await reminderService.getUpcomingReminders(testUserId, 10);
 
       expect(upcoming).toHaveLength(2);
       expect(upcoming[0].title).toBe('Soon');
@@ -340,15 +345,12 @@ describe('Reminder Service', () => {
       const now = new Date();
 
       await Reminder.create([
-        { title: '1', dueDate: new Date(now.getTime() + 3600000), status: REMINDER_STATUS.PENDING },
-        { title: '2', dueDate: new Date(now.getTime() + 7200000), status: REMINDER_STATUS.PENDING },
-        { title: '3', dueDate: new Date(now.getTime() + 10800000), status: REMINDER_STATUS.PENDING }
+        { userId: testUserId, title: '1', dueDate: new Date(now.getTime() + 3600000), status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: '2', dueDate: new Date(now.getTime() + 7200000), status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: '3', dueDate: new Date(now.getTime() + 10800000), status: REMINDER_STATUS.PENDING }
       ]);
 
-      const upcoming = await Reminder.find({
-        status: REMINDER_STATUS.PENDING,
-        dueDate: { $gte: now }
-      }).sort({ dueDate: 1 }).limit(2);
+      const upcoming = await reminderService.getUpcomingReminders(testUserId, 2);
 
       expect(upcoming).toHaveLength(2);
     });
@@ -356,23 +358,21 @@ describe('Reminder Service', () => {
 
   describe('getReminderStats', () => {
     it('should return correct statistics', async () => {
-      const fixedNow = new Date('2026-11-12T10:00:00.000Z');
+      const now = new Date();
 
       await Reminder.create([
-        { title: 'Pending 1', dueDate: new Date(fixedNow.getTime() + 3600000), status: REMINDER_STATUS.PENDING },
-        { title: 'Pending 2', dueDate: new Date(fixedNow.getTime() + 7200000), status: REMINDER_STATUS.PENDING },
-        { title: 'Overdue', dueDate: new Date(fixedNow.getTime() - 3600000), status: REMINDER_STATUS.PENDING },
-        { title: 'Completed', dueDate: new Date(fixedNow.getTime() - 86400000), status: REMINDER_STATUS.COMPLETED },
-        { title: 'Cancelled', dueDate: new Date(fixedNow.getTime() + 3600000), status: REMINDER_STATUS.CANCELLED }
+        { userId: testUserId, title: 'Pending 1', dueDate: new Date(now.getTime() + 3600000), status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Pending 2', dueDate: new Date(now.getTime() + 7200000), status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Overdue', dueDate: new Date(now.getTime() - 3600000), status: REMINDER_STATUS.PENDING },
+        { userId: testUserId, title: 'Completed', dueDate: new Date(now.getTime() - 86400000), status: REMINDER_STATUS.COMPLETED },
+        { userId: testUserId, title: 'Cancelled', dueDate: new Date(now.getTime() + 3600000), status: REMINDER_STATUS.CANCELLED }
       ]);
 
-      const stats = await reminderService.getReminderStats();
+      const stats = await reminderService.getReminderStats(testUserId);
 
       expect(stats.total).toBe(5);
       expect(stats.pending).toBe(3);
       expect(stats.completed).toBe(1);
-      // Overdue count uses current time, so the overdue reminder might not be counted
-      // depending on when the query runs vs when the test data was created
       expect(stats.overdue).toBeGreaterThanOrEqual(0);
     });
   });

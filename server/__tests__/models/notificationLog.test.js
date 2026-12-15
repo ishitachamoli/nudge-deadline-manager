@@ -1,8 +1,10 @@
+const mongoose = require('mongoose');
 const Reminder = require('../../src/models/Reminder');
 const NotificationLog = require('../../src/models/NotificationLog');
 const { NOTIFICATION_STATUS, MAX_RETRY_ATTEMPTS } = require('@nudge/shared');
 
 let sampleReminder;
+const testUserId = new mongoose.Types.ObjectId();
 
 beforeAll(async () => {
   await Promise.all([Reminder.syncIndexes(), NotificationLog.syncIndexes()]);
@@ -10,6 +12,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   sampleReminder = await Reminder.create({
+    userId: testUserId,
     title: 'Test Reminder',
     dueDate: new Date(Date.now() + 60000)
   });
@@ -19,12 +22,14 @@ describe('NotificationLog Model Integration Tests', () => {
   test('enforces unique idempotencyKey via createIdempotent', async () => {
     const key = `${sampleReminder.id}:${sampleReminder.dueDate.getTime()}`;
     const first = await NotificationLog.createIdempotent({
+      userId: testUserId,
       reminderId: sampleReminder._id,
       scheduledAt: sampleReminder.dueDate,
       idempotencyKey: key
     });
 
     const duplicate = await NotificationLog.createIdempotent({
+      userId: testUserId,
       reminderId: sampleReminder._id,
       scheduledAt: sampleReminder.dueDate,
       idempotencyKey: key
@@ -36,6 +41,7 @@ describe('NotificationLog Model Integration Tests', () => {
 
   test('supports retry lifecycle, canRetry virtual, and findDueForRetry', async () => {
     const log = await NotificationLog.create({
+      userId: testUserId,
       reminderId: sampleReminder._id,
       scheduledAt: sampleReminder.dueDate,
       idempotencyKey: `${sampleReminder.id}:retry-test`

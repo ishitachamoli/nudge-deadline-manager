@@ -1,91 +1,79 @@
-# Nudge — Database Schema & Persistence Architecture
+# Nudge Database Schema & Persistence Architecture
 
-**Database Engine:** MongoDB (Mongoose ODM v8)  
-**Shared Contracts:** `@nudge/shared` (`shared/src/contracts/api-contracts.js`)
+## Overview
 
----
+Nudge uses MongoDB with Mongoose ODM across both the Express API server (`server/`) and the background notification engine (`scheduler/`). Both processes share the exact same `MONGODB_URI` configured in the root `.env` file so reminders, user accounts, and notification logs persist across restarts.
 
-## 1. Collections Overview
-
-| Collection | Model | Purpose |
-| :--- | :--- | :--- |
-| `reminders` | `Reminder` | Stores user deadlines, priority levels, categories, timezones, and lifecycle status. |
-| `notificationlogs` | `NotificationLog` | Stores delivery attempts, idempotency keys, exponential backoff retry schedules, and audit metadata. |
+- **Production / Demo Persistence:** Local MongoDB (`mongodb://127.0.0.1:27017/nudge`) or MongoDB Atlas URI in `.env`
+- **Automated Tests:** Ephemeral `mongodb-memory-server` instances isolated per test suite
 
 ---
 
-## 2. `Reminder` Schema (`server/src/models/Reminder.js`)
+## Collections
 
-### Fields
-| Field | Type | Required | Default | Constraints / Validation |
-| :--- | :--- | :--- | :--- | :--- |
-| `_id` | `ObjectId` | Auto | Auto | Serialized as `id` (string) in `toJSON` / `toObject`. |
-| `title` | `String` | Yes | — | Trimmed, 1–200 characters. |
-| `description` | `String` | No | `""` | Trimmed, max 2000 characters. |
-| `category` | `String` | No | `'other'` | Enum: `'personal'`, `'work'`, `'study'`, `'health'`, `'other'`. |
-| `dueDate` | `Date` | Yes | — | Valid `Date`; must not be in the past when `isNew === true`. |
-| `timezone` | `String` | No | `'UTC'` | Validated via `Intl.DateTimeFormat` IANA timezone check. |
-| `priority` | `String` | No | `'medium'` | Enum: `'low'`, `'medium'`, `'high'`. |
-| `status` | `String` | No | `'pending'` | Enum: `'pending'`, `'completed'`, `'cancelled'`. |
-| `createdAt` | `Date` | Auto | `Date.now` | Managed by Mongoose `timestamps: true`. |
-| `updatedAt` | `Date` | Auto | `Date.now` | Managed by Mongoose `timestamps: true`. |
+### 1. `users` (`server/src/models/User.js`)
 
-### Indexes
-| Index Definition | Type | Query Pattern Covered |
-| :--- | :--- | :--- |
-| `{ category: 1 }` | Single | Category filtering on dashboard. |
-| `{ dueDate: 1 }` | Single | Chronological sorting and date range scans. |
-| `{ priority: 1 }` | Single | Priority filtering. |
-| `{ status: 1 }` | Single | Status counts (`getReminderStats`) and tab filtering. |
-| `{ status: 1, dueDate: 1 }` | Compound | `findDueReminders()`, `findUpcoming()`, and `findOverdue()`. |
-| `{ status: 1, priority: 1, dueDate: 1 }` | Compound | Filtered priority + due-date dashboard queries. |
-| `{ status: 1, category: 1, dueDate: 1 }` | Compound | Category-scoped status tabs sorted by deadline. |
-| `{ createdAt: -1 }` | Single | Recently created reminders feed. |
-
-### Virtuals & Methods
-* **Virtuals:**
-  * `isOverdue` (`Boolean`): `true` when `status === 'pending'` and `dueDate < new Date()`.
-  * `timeUntilDue` (`Number`): Milliseconds remaining until `dueDate` (negative if overdue).
-  * `priorityRank` (`Number`): Numeric sort weight (`high = 3`, `medium = 2`, `low = 1`).
-* **Instance Methods:** `markCompleted()`, `cancel()`, `reschedule(newDueDate, newTimezone)`
-* **Static Methods:** `findDueReminders(beforeDate)`, `findUpcoming(limit)`, `findOverdue()`
+| Field | Type | Constraints & Notes |
+|---|---|---|
+| `_id` | `ObjectId` | Primary key (serialized as `id`) |
+| `name` | `String` | Required, trimmed, 2–100 chars |
+| `email` | `String` | Required, unique, normalized lowercase, indexed |
+| `passwordHash` | `String` | Required, `bcryptjs` hash (12 salt rounds), `select: false`, stripped from JSON output |
+| `createdAt` / `updatedAt` | `Date` | Managed by Mongoose `timestamps: true` |
 
 ---
 
-## 3. `NotificationLog` Schema (`server/src/models/NotificationLog.js`)
+### 2. `reminders` (`server/src/models/Reminder.js`)
 
-### Fields
-| Field | Type | Required | Default | Constraints / Validation |
-| :--- | :--- | :--- | :--- | :--- |
-| `_id` | `ObjectId` | Auto | Auto | Serialized as `id` (string). |
-| `reminderId` | `ObjectId` | Yes | — | Foreign key reference (`ref: 'Reminder'`). |
-| `scheduledAt` | `Date` | Yes | — | Target UTC delivery timestamp. |
-| `attemptedAt` | `Date` | No | `null` | Timestamp of latest delivery attempt. |
-| `status` | `String` | No | `'pending'` | Enum: `'pending'`, `'sent'`, `'failed'`, `'cancelled'`. |
-| `attemptCount` | `Number` | No | `0` | Integer `0` to `MAX_RETRY_ATTEMPTS` (`3`). |
-| `idempotencyKey` | `String` | Yes | — | Unique key (`reminderId:scheduledAt`), max 256 chars. |
-| `errorMessage` | `String` | No | `null` | Failure reason (max 1000 chars). |
-| `nextRetryAt` | `Date` | No | `null` | Next scheduled exponential backoff retry time. |
-| `deliveryMetadata` | `Mixed` | No | `{}` | Provider response / latency debug payload. |
+| Field | Type | Constraints & Notes |
+|---|---|---|
+| `_id` | `ObjectId` | Primary key (serialized as `id`) |
+| `userId` | `ObjectId` (ref `User`) | Required, indexed; server-assigned from authenticated JWT session |
+| `title` | `String` | Required, 1–200 chars |
+| `description` | `String` | Optional, max 2000 chars, default `""` |
+| `category` | `String` | Enum: `personal`, `work`, `study`, `health`, `other` |
+| `dueDate` | `Date` | Required, stored in UTC |
+| `timezone` | `String` | Validated IANA timezone identifier, default `'UTC'` |
+| `priority` | `String` | Enum: `low`, `medium`, `high` |
+| `status` | `String` | Enum: `pending`, `completed`, `cancelled` |
+| `estimatedMinutes` | `Number \| null` | Positive integer remaining effort in minutes (`null` = unknown) |
+| `completedAt` | `Date \| null` | Server timestamp set on completion; reset to `null` if reopened/rescheduled |
+| `remindBeforeMinutes` | `Number[]` | Unique non-negative integer offsets in minutes; default `[1440, 120, 0]` |
 
-### Indexes
-| Index Definition | Type | Query Pattern Covered |
-| :--- | :--- | :--- |
-| `{ idempotencyKey: 1 }` | **Unique** | Prevents duplicate notification creation across worker restarts. |
-| `{ reminderId: 1 }` | Single | Lookup notification history for a reminder. |
-| `{ status: 1, nextRetryAt: 1 }` | Compound | `findDueForRetry()` background worker polling. |
-| `{ reminderId: 1, status: 1 }` | Compound | Cancelling pending/failed notifications on reminder reschedule/delete. |
-| `{ createdAt: -1 }` | Single | Notification history log table ordering. |
-
-### Virtuals & Methods
-* **Virtual:** `canRetry` (`Boolean`) — `status === 'failed' && attemptCount < MAX_RETRY_ATTEMPTS && nextRetryAt <= now`.
-* **Instance Methods:** `markSent(metadata)`, `markFailed(errorMessage, nextRetryAt)`, `cancel()`, `incrementAttempt()`
-* **Static Methods:** `createIdempotent(data)`, `findPendingForReminder(reminderId)`, `findDueForRetry(maxAttempts)`, `findStalePending(thresholdMs)`
+**Indexes:**
+- `{ userId: 1, status: 1, dueDate: 1 }` — Owner-scoped dashboard & feasibility queries
+- `{ userId: 1, status: 1, priority: 1, dueDate: 1 }` — Owner-scoped priority filtering
+- `{ userId: 1, status: 1, category: 1, dueDate: 1 }` — Owner-scoped category filtering
+- `{ userId: 1, createdAt: -1 }` — Owner-scoped recent sorting
+- `{ status: 1, dueDate: 1 }` — Global background scheduler polling
 
 ---
 
-## 4. Maintenance & Migration
+### 3. `notificationlogs` (`server/src/models/NotificationLog.js`)
 
-Run the idempotent backfill and index synchronization script against any persistent MongoDB instance:
-```bash
-MONGODB_URI="mongodb://localhost:27017/nudge" node server/scripts/migrate.js
+| Field | Type | Constraints & Notes |
+|---|---|---|
+| `_id` | `ObjectId` | Primary key |
+| `userId` | `ObjectId` (ref `User`) | Indexed owner reference |
+| `reminderId` | `ObjectId` (ref `Reminder`) | Required, indexed |
+| `scheduledAt` | `Date` | Required scheduled delivery timestamp |
+| `attemptedAt` | `Date \| null` | Last delivery attempt timestamp |
+| `status` | `String` | Enum: `pending`, `sent`, `failed`, `cancelled` |
+| `attemptCount` | `Number` | Bounded `0..MAX_RETRY_ATTEMPTS` (3) |
+| `idempotencyKey` | `String` | Required, unique index preventing duplicate event creation |
+| `nextRetryAt` | `Date \| null` | Exponential backoff retry timestamp |
+
+**Indexes:**
+- `{ idempotencyKey: 1 }` (`unique: true`) — Logical deduplication lock
+- `{ userId: 1, createdAt: -1 }` — Owner-scoped notification history
+- `{ status: 1, nextRetryAt: 1 }` — Retry worker polling
+- `{ reminderId: 1, status: 1 }` — Cancellation on completion/reschedule
+
+---
+
+## Deadline Feasibility Algorithm (`server/src/services/feasibility-service.js`)
+
+- **Strategy:** Earliest Deadline First (EDF) ordering followed by a single cumulative workload scan.
+- **Complexity:** $O(n \log n)$ time to sort $n$ future pending tasks by `dueDate` + $O(n)$ linear scan; $O(n)$ auxiliary space.
+- **Model Assumptions:** Single user, all pending tasks available immediately, divisible effort, independent tasks, and daily working capacity (`dailyCapacityMinutes`, default `240`) distributed uniformly over elapsed time until each deadline.
+- **Edge Cases:** Already-overdue tasks are counted separately (`overdueCount`); proven overload returns `feasible: false` even if other tasks have unknown duration, whereas unknown effort without proven overload returns `feasible: null` (indeterminate).

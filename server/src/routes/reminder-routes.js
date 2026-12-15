@@ -1,12 +1,13 @@
 /**
  * Reminder Routes
- * RESTful API routes for reminder operations.
+ * Authenticated, owner-scoped RESTful API routes for reminder operations.
  */
 
 const express = require('express');
 const router = express.Router();
 const reminderController = require('../controllers/reminder-controller');
 const {
+  requireAuth,
   validate,
   createReminderSchema,
   updateReminderSchema,
@@ -14,54 +15,38 @@ const {
   listRemindersQuerySchema
 } = require('../middleware');
 
-/**
- * @route POST /api/reminders
- * @description Create a new reminder
- * @access Public
- */
+// All reminder endpoints require an authenticated user
+router.use(requireAuth);
+
 router.post(
   '/',
   validate(createReminderSchema),
   reminderController.createReminder
 );
 
-/**
- * @route GET /api/reminders
- * @description List reminders with filtering and pagination
- * @access Public
- */
 router.get(
   '/',
   validate(listRemindersQuerySchema),
   reminderController.listReminders
 );
 
-/**
- * @route GET /api/reminders/stats
- * @description Get reminder statistics
- * @access Public
- */
+// Static routes must be registered before /:id
 router.get(
   '/stats',
   reminderController.getReminderStats
 );
 
-/**
- * @route GET /api/reminders/:id
- * @description Get a single reminder by ID
- * @access Public
- */
+router.get(
+  '/feasibility',
+  reminderController.getFeasibility
+);
+
 router.get(
   '/:id',
   validate(objectIdSchema),
   reminderController.getReminder
 );
 
-/**
- * @route PATCH /api/reminders/:id
- * @description Update a reminder (partial update)
- * @access Public
- */
 router.patch(
   '/:id',
   validate(objectIdSchema),
@@ -69,22 +54,12 @@ router.patch(
   reminderController.updateReminder
 );
 
-/**
- * @route PATCH /api/reminders/:id/complete
- * @description Mark reminder as completed
- * @access Public
- */
 router.patch(
   '/:id/complete',
   validate(objectIdSchema),
   reminderController.completeReminder
 );
 
-/**
- * @route DELETE /api/reminders/:id
- * @description Delete a reminder
- * @access Public
- */
 router.delete(
   '/:id',
   validate(objectIdSchema),

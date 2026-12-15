@@ -9,12 +9,15 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
+const cookieParser = require('cookie-parser');
 
 const { port, corsOrigin, nodeEnv } = require('./config/env');
 const { connectDB, isHealthy } = require('./config/db');
-const { errorHandler, notFoundHandler } = require('./middleware');
+const { errorHandler, notFoundHandler, verifyCsrfOrigin } = require('./middleware');
+const authRoutes = require('./routes/auth-routes');
 const reminderRoutes = require('./routes/reminder-routes');
 const notificationRoutes = require('./routes/notification-routes');
+const feasibilityRoutes = require('./routes/feasibility-routes');
 const { API_ROUTES } = require('@nudge/shared');
 
 /**
@@ -49,8 +52,8 @@ function createApp() {
 
   // Rate limiting
   const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 requests per windowMs
+    windowMs: 15 * 60 * 1000,
+    max: 300,
     message: {
       success: false,
       message: 'Too many requests from this IP, please try again later'
@@ -60,11 +63,15 @@ function createApp() {
   });
   app.use(limiter);
 
-  // Body parsing
+  // Body & cookie parsing
   app.use(express.json({ limit: '10kb' }));
   app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+  app.use(cookieParser());
 
-  // Health check endpoint (before rate limiting for monitoring)
+  // Origin/CSRF protection for cookie-authenticated state-changing requests
+  app.use(verifyCsrfOrigin);
+
+  // Health check endpoint
   app.get(API_ROUTES.HEALTH, (req, res) => {
     const dbHealthy = isHealthy();
     res.status(dbHealthy ? 200 : 503).json({
@@ -77,8 +84,10 @@ function createApp() {
   });
 
   // API Routes
+  app.use(API_ROUTES.AUTH, authRoutes);
   app.use(API_ROUTES.REMINDERS, reminderRoutes);
   app.use(API_ROUTES.NOTIFICATIONS, notificationRoutes);
+  app.use(API_ROUTES.FEASIBILITY, feasibilityRoutes);
 
   // 404 handler for unmatched routes
   app.use(notFoundHandler);
@@ -100,10 +109,10 @@ async function startServer() {
   const server = app.listen(port, () => {
     console.log(`[Server] Running on port ${port} (${nodeEnv})`);
     console.log(`[Server] Health check: http://localhost:${port}${API_ROUTES.HEALTH}`);
+    console.log(`[Server] Auth base: http://localhost:${port}${API_ROUTES.AUTH}`);
     console.log(`[Server] API base: http://localhost:${port}${API_ROUTES.REMINDERS}`);
   });
 
-  // Graceful shutdown
   const shutdown = async (signal) => {
     console.log(`[Server] Received ${signal}, shutting down gracefully...`);
     server.close(async () => {
@@ -113,7 +122,6 @@ async function startServer() {
       process.exit(0);
     });
 
-    // Force close after 10 seconds
     setTimeout(() => {
       console.error('[Server] Forced shutdown after timeout');
       process.exit(1);

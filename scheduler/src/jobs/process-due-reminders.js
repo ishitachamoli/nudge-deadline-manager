@@ -3,7 +3,7 @@
  * Finds pending reminders that are due and creates notification logs for them.
  */
 
-const { REMINDER_STATUS, NOTIFICATION_STATUS, SCHEDULER_JOB_TYPES } = require('@nudge/shared');
+const { REMINDER_STATUS, NOTIFICATION_STATUS, SCHEDULER_JOB_TYPES, DEFAULT_REMIND_BEFORE_MINUTES } = require('@nudge/shared');
 
 function logJobSummary(payload) {
   console.log(JSON.stringify({
@@ -19,7 +19,8 @@ function buildIdempotencyKey(reminderId, scheduledAt, attempt = 0) {
 }
 
 /**
- * Create notification logs for due reminders
+ * Create notification logs for due reminders and advance notifications
+ * Processes reminders for all configured remindBeforeMinutes offsets
  * @param {Object} Reminder - Mongoose Reminder model
  * @param {Object} NotificationLog - Mongoose NotificationLog model
  * @returns {Promise<{created: number, skipped: number, remindersProcessed: number, notificationsSent: number, retriesScheduled: number, failures: number}>}
@@ -28,12 +29,12 @@ async function processDueReminders(Reminder, NotificationLog) {
   const startedAt = Date.now();
   const now = new Date();
 
-  const dueReminders = await Reminder.find({
-    status: REMINDER_STATUS.PENDING,
-    dueDate: { $lte: now }
-  }).select('_id dueDate title').lean();
+  // Find all pending reminders (not just due ones, we check each offset)
+  const pendingReminders = await Reminder.find({
+    status: REMINDER_STATUS.PENDING
+  }).select('_id dueDate title userId remindBeforeMinutes').lean();
 
-  if (!dueReminders || dueReminders.length === 0) {
+  if (!pendingReminders || pendingReminders.length === 0) {
     const summary = {
       created: 0,
       skipped: 0,
@@ -50,37 +51,56 @@ async function processDueReminders(Reminder, NotificationLog) {
   let created = 0;
   let skipped = 0;
   let failures = 0;
+  let remindersProcessed = 0;
 
-  for (const reminder of dueReminders) {
-    const scheduledAt = new Date(reminder.dueDate);
-    const attempt = 0;
-    const idempotencyKey = buildIdempotencyKey(reminder._id, scheduledAt, attempt);
+  for (const reminder of pendingReminders) {
+    remindersProcessed++;
 
-    const existing = await NotificationLog.findOne({ idempotencyKey }).lean();
-    if (existing) {
-      skipped++;
-      continue;
-    }
+    // Get remindBeforeMinutes offsets, fallback to defaults
+    const offsets = Array.isArray(reminder.remindBeforeMinutes) && reminder.remindBeforeMinutes.length > 0
+      ? reminder.remindBeforeMinutes
+      : DEFAULT_REMIND_BEFORE_MINUTES;
 
-    try {
-      await NotificationLog.create({
-        reminderId: reminder._id,
-        scheduledAt,
-        attemptedAt: null,
-        status: NOTIFICATION_STATUS.PENDING,
-        attemptCount: attempt,
-        idempotencyKey,
-        errorMessage: null,
-        nextRetryAt: null
-      });
-      created++;
-    } catch (err) {
-      // Handle race condition / unique index duplicate key error idempotently
-      if (err && (err.code === 11000 || /duplicate key/i.test(err.message || ''))) {
+    const dueTime = new Date(reminder.dueDate).getTime();
+
+    for (const offsetMinutes of offsets) {
+      const scheduledAt = new Date(dueTime - offsetMinutes * 60 * 1000);
+
+      // Only create notification if scheduled time has passed
+      if (scheduledAt.getTime() > now.getTime()) {
+        continue;
+      }
+
+      const attempt = 0;
+      const idempotencyKey = buildIdempotencyKey(reminder._id, scheduledAt, attempt);
+
+      const existing = await NotificationLog.findOne({ idempotencyKey }).lean();
+      if (existing) {
         skipped++;
-      } else {
-        failures++;
-        throw err;
+        continue;
+      }
+
+      try {
+        await NotificationLog.create({
+          userId: reminder.userId || null,
+          reminderId: reminder._id,
+          scheduledAt,
+          attemptedAt: null,
+          status: NOTIFICATION_STATUS.PENDING,
+          attemptCount: attempt,
+          idempotencyKey,
+          errorMessage: null,
+          nextRetryAt: null
+        });
+        created++;
+      } catch (err) {
+        // Handle race condition / unique index duplicate key error idempotently
+        if (err && (err.code === 11000 || /duplicate key/i.test(err.message || ''))) {
+          skipped++;
+        } else {
+          failures++;
+          throw err;
+        }
       }
     }
   }
@@ -88,7 +108,7 @@ async function processDueReminders(Reminder, NotificationLog) {
   const summary = {
     created,
     skipped,
-    remindersProcessed: dueReminders.length,
+    remindersProcessed,
     notificationsSent: 0,
     retriesScheduled: 0,
     failures,

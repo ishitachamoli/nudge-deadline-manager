@@ -8,11 +8,9 @@ const mongoose = require('mongoose');
 
 let mongoServer;
 
-// Global setup - runs once before all tests
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create({
     instance: {
-      port: 27017,
       dbName: 'nudge-test'
     }
   });
@@ -25,13 +23,11 @@ beforeAll(async () => {
   });
 });
 
-// Global teardown - runs once after all tests
 afterAll(async () => {
   await mongoose.disconnect();
   await mongoServer.stop();
 });
 
-// Clean up database between tests
 afterEach(async () => {
   const collections = mongoose.connection.collections;
   for (const key of Object.keys(collections)) {
@@ -39,7 +35,6 @@ afterEach(async () => {
   }
 });
 
-// Handle unhandled promise rejections
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled Rejection:', reason);
 });

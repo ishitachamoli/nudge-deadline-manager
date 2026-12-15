@@ -3,11 +3,31 @@
  * Exports all middleware for the server.
  */
 
-const { validate, createReminderSchema, updateReminderSchema, objectIdSchema, listRemindersQuerySchema, listNotificationsQuerySchema } = require('./validate');
-const { errorHandler, notFoundHandler, asyncHandler, AppError, NotFoundError, ValidationError, ConflictError } = require('./errorHandler');
+const {
+  validate,
+  registerSchema,
+  loginSchema,
+  createReminderSchema,
+  updateReminderSchema,
+  objectIdSchema,
+  listRemindersQuerySchema,
+  listNotificationsQuerySchema
+} = require('./validate');
+const {
+  errorHandler,
+  notFoundHandler,
+  asyncHandler,
+  AppError,
+  NotFoundError,
+  ValidationError,
+  ConflictError
+} = require('./errorHandler');
+const { requireAuth, verifyCsrfOrigin } = require('./auth');
 
 module.exports = {
   validate,
+  registerSchema,
+  loginSchema,
   createReminderSchema,
   updateReminderSchema,
   objectIdSchema,
@@ -19,5 +39,7 @@ module.exports = {
   AppError,
   NotFoundError,
   ValidationError,
-  ConflictError
+  ConflictError,
+  requireAuth,
+  verifyCsrfOrigin
 };
