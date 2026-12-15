@@ -8,7 +8,8 @@
     "dev": "nodemon src/index.js",
     "dev:mem": "node src/index.dev.js",
     "test": "jest --runInBand --coverage",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "migrate": "node scripts/migrate.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

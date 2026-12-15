@@ -17,6 +17,7 @@ const { errorHandler, notFoundHandler, verifyCsrfOrigin } = require('./middlewar
 const authRoutes = require('./routes/auth-routes');
 const reminderRoutes = require('./routes/reminder-routes');
 const notificationRoutes = require('./routes/notification-routes');
+const feasibilityRoutes = require('./routes/feasibility-routes');
 const { API_ROUTES } = require('@nudge/shared');
 
 /**
@@ -86,6 +87,7 @@ function createApp() {
   app.use(API_ROUTES.AUTH, authRoutes);
   app.use(API_ROUTES.REMINDERS, reminderRoutes);
   app.use(API_ROUTES.NOTIFICATIONS, notificationRoutes);
+  app.use(API_ROUTES.FEASIBILITY, feasibilityRoutes);
 
   // 404 handler for unmatched routes
   app.use(notFoundHandler);

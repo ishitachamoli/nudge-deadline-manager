@@ -312,6 +312,106 @@ const CinematicStats = ({ reminders }) => {
 };
 
 /* =========================================
+   CINEMATIC CAROUSEL — Visual Showcase
+========================================= */
+const CinematicCarousel = ({ reminders }) => {
+  const totalReminders = reminders.length;
+  const pendingCount = reminders.filter(r => r.status === 'pending').length;
+  const completedCount = reminders.filter(r => r.status === 'completed').length;
+
+  const carouselItems = reminders.length > 0
+    ? reminders.slice(0, 6).map((r, i) => ({
+        image: `https://picsum.photos/seed/nudge-${r.id || i}/800/1000`,
+        alt: r.title || `Reminder ${i + 1}`,
+        reminderId: r.id
+      }))
+    : [
+        { image: 'https://picsum.photos/seed/nudge-welcome/800/1000', alt: 'Welcome to Nudge' },
+        { image: 'https://picsum.photos/seed/nudge-create/800/1000', alt: 'Create your first reminder' },
+        { image: 'https://picsum.photos/seed/nudge-schedule/800/1000', alt: 'Smart scheduling' },
+        { image: 'https://picsum.photos/seed/nudge-notify/800/1000', alt: 'Timely notifications' },
+        { image: 'https://picsum.photos/seed/nudge-complete/800/1000', alt: 'Mark complete with ease' },
+        { image: 'https://picsum.photos/seed/nudge-insights/800/1000', alt: 'Feasibility insights' },
+      ];
+
+  return (
+    <section className="section section--dark" id="showcase" aria-labelledby="showcase-title" style={{
+      marginTop: '2rem'
+    }}>
+      <div className="container">
+        <div className="section-head" style={{
+          marginBottom: '2rem',
+          textAlign: 'center'
+        }}>
+          <BlurText
+            className="section-title"
+            text="Your Deadline Journey"
+            animateBy="words"
+            trigger="view"
+            delay={0.1}
+            stepDuration={0.08}
+            effect="blur"
+            blur={8}
+            distance={4}
+            easing="easeOut"
+            fromColor="var(--fg-40)"
+            color="var(--fg-100)"
+          />
+          <p className="section-lede" style={{
+            maxWidth: '600px',
+            margin: '1rem auto 0'
+          }}>
+            {totalReminders === 0
+              ? 'Start your journey by creating your first reminder'
+              : `${totalReminders} reminders • ${pendingCount} pending • ${completedCount} completed`}
+          </p>
+        </div>
+
+        <div className="depth-carousel-wrapper" style={{
+          maxWidth: '900px',
+          margin: '0 auto'
+        }}>
+          <DepthCarousel
+            items={carouselItems}
+            cardWidth={280}
+            cardHeight={350}
+            radius={16}
+            tint="#05060a"
+            depth={180}
+            spread={70}
+            tilt={18}
+            tiltDirection="right"
+            perspective={1200}
+            visibleCards={3}
+            falloff={0.25}
+            blur={5}
+            duration={600}
+            ease="power3.out"
+            autoplay={true}
+            autoplayDelay={4000}
+            loop={true}
+            showControls={true}
+            showIndicators={true}
+            className="cinematic-carousel"
+          />
+        </div>
+
+        <div style={{
+          marginTop: '2rem',
+          textAlign: 'center',
+          color: 'var(--fg-40)',
+          fontSize: '0.875rem'
+        }}>
+          {reminders.length === 0
+            ? 'Create reminders to see them come alive in your personal carousel'
+            : 'Swipe or drag to explore • Click a card to focus'}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+/* =========================================
    DASHBOARD — Functional Core (Cinematic Upgrade)
 ========================================= */
 const Dashboard = ({
@@ -1073,6 +1173,9 @@ function App() {
 
       {/* Stats with CountUp */}
       <CinematicStats reminders={reminders} />
+
+      {/* Cinematic Depth Carousel — Visual Showcase */}
+      <CinematicCarousel reminders={reminders} />
 
       {/* Dashboard — Functional Core */}
       <Dashboard

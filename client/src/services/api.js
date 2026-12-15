@@ -100,10 +100,15 @@ export const remindersApi = {
   stats: async () => {
     const response = await api.get('/reminders/stats');
     return response.data.data || response.data;
-  },
+  }
+};
 
-  feasibility: async (dailyCapacityMinutes = 240) => {
-    const response = await api.get('/reminders/feasibility', {
+/**
+ * Feasibility API endpoints
+ */
+export const feasibilityApi = {
+  evaluate: async (dailyCapacityMinutes = 240) => {
+    const response = await api.get('/feasibility', {
       params: { dailyCapacityMinutes }
     });
     return response.data.data || response.data;
@@ -134,12 +139,14 @@ export const healthApi = {
 api.auth = authApi;
 api.reminders = remindersApi;
 api.notifications = notificationsApi;
+api.feasibility = feasibilityApi;
 api.health = healthApi;
 
 const apiClient = {
   auth: authApi,
   reminders: remindersApi,
   notifications: notificationsApi,
+  feasibility: feasibilityApi,
   health: healthApi
 };
 

@@ -195,6 +195,7 @@ const API_ROUTES = {
   AUTH: '/api/auth',
   REMINDERS: '/api/reminders',
   NOTIFICATIONS: '/api/notifications',
+  FEASIBILITY: '/api/feasibility',
   HEALTH: '/health'
 };
 
