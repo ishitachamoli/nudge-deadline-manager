@@ -85,18 +85,30 @@ const SpotlightOverlay = () => {
 /* =========================================
    NAVIGATION
 ========================================= */
-const Nav = ({ onNewReminder, scrollY, user, onLogout }) => (
-  <nav className={`nav ${scrollY > 100 ? 'scrolled' : ''}`} role="navigation" aria-label="Main">
-    <div className="nav-pill liquid-glass liquid-glass--nav">
-      <span className="nav-wordmark">
-        <span style={{display:'inline-flex',alignItems:'center',gap:6}}>{icons.nudge}</span>
-        Nudge<em>.</em>
-      </span>
-      <div className="nav-links">
-        <a href="#upcoming">Upcoming</a>
-        <a href="#overdue">Overdue</a>
-        <a href="#completed">Completed</a>
-        <a href="#notifications">History</a>
+const Nav = ({ onNewReminder, scrollY, user, onLogout }) => {
+  const handleAnchorClick = (e, href) => {
+    const targetId = href.slice(1);
+    const target = document.getElementById(targetId);
+    if (target) {
+      e.preventDefault();
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    }
+  };
+
+  return (
+    <nav className={`nav ${scrollY > 100 ? 'scrolled' : ''}`} role="navigation" aria-label="Main">
+      <div className="nav-pill liquid-glass liquid-glass--nav">
+        <span className="nav-wordmark">
+          <span style={{display:'inline-flex',alignItems:'center',gap:6}}>{icons.nudge}</span>
+          Nudge<em>.</em>
+        </span>
+        <div className="nav-links">
+          <a href="#upcoming" onClick={(e) => handleAnchorClick(e, '#upcoming')}>Upcoming</a>
+          <a href="#overdue" onClick={(e) => handleAnchorClick(e, '#overdue')}>Overdue</a>
+          <a href="#completed" onClick={(e) => handleAnchorClick(e, '#completed')}>Completed</a>
+          <a href="#notifications" onClick={(e) => handleAnchorClick(e, '#notifications')}>History</a>
+        </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         {user && (
@@ -143,9 +155,9 @@ const Nav = ({ onNewReminder, scrollY, user, onLogout }) => (
           </button>
         )}
       </div>
-    </div>
-  </nav>
-);
+    </nav>
+  );
+}
 
 /* =========================================
    HERO SECTION
@@ -160,7 +172,7 @@ const Hero = ({ onNewReminder, user, onLogout }) => (
       <div className="hero-body">
         <BlurText
           className="hero-eyebrow"
-          text="Never miss what matters"
+          text="Stay ahead. Stay in control."
           animateBy="words"
           trigger="load"
           delay={0.2}
@@ -174,12 +186,12 @@ const Hero = ({ onNewReminder, user, onLogout }) => (
         >
           <span className="eyebrow" style={{opacity:0}}>
             <span className="dot" />
-            Never miss what matters
+            Stay ahead. Stay in control.
           </span>
         </BlurText>
         <h1 id="hero-title" className="hero-headline">
           <BlurText
-            text="Deadlines that arrive on time"
+            text="Don't just meet deadlines. Master them."
             animateBy="words"
             trigger="load"
             delay={0.4}
@@ -194,8 +206,7 @@ const Hero = ({ onNewReminder, user, onLogout }) => (
           />
         </h1>
         <p className="hero-sub">
-          Cinematic deadline scheduling with intelligent notifications.
-          Create reminders once — they arrive exactly when you need them.
+          Plan smarter with intelligent scheduling, workload feasibility analysis and actionable recommendations. Know what's achievable before your deadlines become overdue.
         </p>
         <div className="hero-actions">
           <GlareHover
@@ -211,21 +222,6 @@ const Hero = ({ onNewReminder, user, onLogout }) => (
           >
             <button className="btn btn-primary btn-lg" onClick={onNewReminder}>
               {icons.plus} Create Reminder
-            </button>
-          </GlareHover>
-          <GlareHover
-            mode="hover"
-            variant="sheen"
-            glareColor="#ffffff"
-            glareOpacity={0.12}
-            softness={0.6}
-            background="rgba(255,255,255,0.04)"
-            borderColor="rgba(255,255,255,0.1)"
-            borderRadius="999px"
-            onClick={() => document.getElementById('upcoming')?.scrollIntoView({behavior:'smooth'})}
-          >
-            <button className="btn btn-ghost btn-lg" onClick={() => document.getElementById('upcoming')?.scrollIntoView({behavior:'smooth'})}>
-              See how it works {icons.clock}
             </button>
           </GlareHover>
         </div>
