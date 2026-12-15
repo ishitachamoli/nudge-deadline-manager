@@ -5,6 +5,7 @@ import SpotlightCard from './components/SpotlightCard';
 import DepthCarousel from './components/DepthCarousel';
 import CountUp from './components/CountUp/CountUp';
 import GlareHover from './components/GlareHover';
+import SmartActionCenter from './components/SmartActionCenter';
 import AuthScreen from './components/AuthScreen';
 import api from './services/api';
 
@@ -959,6 +960,32 @@ function App() {
   });
   const [formErrors, setFormErrors] = useState({});
   const [scrollY, setScrollY] = useState(0);
+  const [feasibility, setFeasibility] = useState(null);
+  const [dailyCapacity, setDailyCapacity] = useState(240);
+  const [feasibilityLoading, setFeasibilityLoading] = useState(false);
+  const [feasibilityError, setFeasibilityError] = useState(null);
+
+  const fetchFeasibility = useCallback(async () => {
+    if (!user) return;
+    try {
+      setFeasibilityLoading(true);
+      setFeasibilityError(null);
+      const data = await api.feasibility.evaluate(dailyCapacity);
+      setFeasibility(data);
+    } catch (err) {
+      if (err.status === 401) {
+        setUser(null);
+      } else {
+        setFeasibilityError(err.message);
+      }
+    } finally {
+      setFeasibilityLoading(false);
+    }
+  }, [user, dailyCapacity]);
+
+  useEffect(() => {
+    fetchFeasibility();
+  }, [fetchFeasibility]);
 
   // Check active session on mount
   useEffect(() => {
@@ -1176,6 +1203,17 @@ function App() {
 
       {/* Cinematic Depth Carousel — Visual Showcase */}
       <CinematicCarousel reminders={reminders} />
+
+      {/* Smart Action Center — Feasibility & Recommendations */}
+      <SmartActionCenter
+        feasibility={feasibility}
+        dailyCapacityMinutes={dailyCapacity}
+        onCapacityChange={setDailyCapacity}
+        onRefresh={fetchFeasibility}
+        loading={feasibilityLoading}
+        error={feasibilityError}
+        recommendations={[]}
+      />
 
       {/* Dashboard — Functional Core */}
       <Dashboard
