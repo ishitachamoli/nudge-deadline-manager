@@ -169,7 +169,7 @@ const AuthScreen = ({ onAuthSuccess }) => {
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Harleen Kaur"
+                placeholder="Write your name here"
                 autoComplete="name"
                 required
               />

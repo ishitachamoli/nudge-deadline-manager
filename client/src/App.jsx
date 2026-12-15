@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
 import BlurText from './components/BlurText/BlurText';
 import SpotlightCard from './components/SpotlightCard';
-import DepthCarousel from './components/DepthCarousel';
 import CountUp from './components/CountUp/CountUp';
 import GlareHover from './components/GlareHover';
 import SmartActionCenter from './components/SmartActionCenter';
@@ -312,105 +311,6 @@ const CinematicStats = ({ reminders }) => {
   );
 };
 
-/* =========================================
-   CINEMATIC CAROUSEL — Visual Showcase
-========================================= */
-const CinematicCarousel = ({ reminders }) => {
-  const totalReminders = reminders.length;
-  const pendingCount = reminders.filter(r => r.status === 'pending').length;
-  const completedCount = reminders.filter(r => r.status === 'completed').length;
-
-  const carouselItems = reminders.length > 0
-    ? reminders.slice(0, 6).map((r, i) => ({
-        image: `https://picsum.photos/seed/nudge-${r.id || i}/800/1000`,
-        alt: r.title || `Reminder ${i + 1}`,
-        reminderId: r.id
-      }))
-    : [
-        { image: 'https://picsum.photos/seed/nudge-welcome/800/1000', alt: 'Welcome to Nudge' },
-        { image: 'https://picsum.photos/seed/nudge-create/800/1000', alt: 'Create your first reminder' },
-        { image: 'https://picsum.photos/seed/nudge-schedule/800/1000', alt: 'Smart scheduling' },
-        { image: 'https://picsum.photos/seed/nudge-notify/800/1000', alt: 'Timely notifications' },
-        { image: 'https://picsum.photos/seed/nudge-complete/800/1000', alt: 'Mark complete with ease' },
-        { image: 'https://picsum.photos/seed/nudge-insights/800/1000', alt: 'Feasibility insights' },
-      ];
-
-  return (
-    <section className="section section--dark" id="showcase" aria-labelledby="showcase-title" style={{
-      marginTop: '2rem'
-    }}>
-      <div className="container">
-        <div className="section-head" style={{
-          marginBottom: '2rem',
-          textAlign: 'center'
-        }}>
-          <BlurText
-            className="section-title"
-            text="Your Deadline Journey"
-            animateBy="words"
-            trigger="view"
-            delay={0.1}
-            stepDuration={0.08}
-            effect="blur"
-            blur={8}
-            distance={4}
-            easing="easeOut"
-            fromColor="var(--fg-40)"
-            color="var(--fg-100)"
-          />
-          <p className="section-lede" style={{
-            maxWidth: '600px',
-            margin: '1rem auto 0'
-          }}>
-            {totalReminders === 0
-              ? 'Start your journey by creating your first reminder'
-              : `${totalReminders} reminders • ${pendingCount} pending • ${completedCount} completed`}
-          </p>
-        </div>
-
-        <div className="depth-carousel-wrapper" style={{
-          maxWidth: '900px',
-          margin: '0 auto'
-        }}>
-          <DepthCarousel
-            items={carouselItems}
-            cardWidth={280}
-            cardHeight={350}
-            radius={16}
-            tint="#05060a"
-            depth={180}
-            spread={70}
-            tilt={18}
-            tiltDirection="right"
-            perspective={1200}
-            visibleCards={3}
-            falloff={0.25}
-            blur={5}
-            duration={600}
-            ease="power3.out"
-            autoplay={true}
-            autoplayDelay={4000}
-            loop={true}
-            showControls={true}
-            showIndicators={true}
-            className="cinematic-carousel"
-          />
-        </div>
-
-        <div style={{
-          marginTop: '2rem',
-          textAlign: 'center',
-          color: 'var(--fg-40)',
-          fontSize: '0.875rem'
-        }}>
-          {reminders.length === 0
-            ? 'Create reminders to see them come alive in your personal carousel'
-            : 'Swipe or drag to explore • Click a card to focus'}
-        </div>
-      </div>
-    </section>
-  );
-};
 
 /* =========================================
    DASHBOARD — Functional Core (Cinematic Upgrade)
@@ -541,17 +441,15 @@ const Dashboard = ({
       </div>
 
       {/* Notification History */}
-      <section className="card mt-6" id="notifications" aria-labelledby="notifications-title" style={{ marginTop: '24px' }}>
-        <div className="card-header notification-header flex items-center justify-between">
+      <section className="card" id="notifications" aria-labelledby="notifications-title" style={{ marginTop: '32px', padding: '24px' }}>
+        <div className="card-header notification-header flex items-center justify-between" style={{ marginBottom: '16px' }}>
           <h2
             id="notifications-title"
-            className="notification-title text-lg font-semibold flex items-center gap-2"
+            className="notification-title flex items-center gap-3"
+            style={{fontSize: 'clamp(26px, 5vw, 34px)', fontWeight: '700', letterSpacing: '-0.03em', margin: 0, color: 'var(--fg-100)'}}
           >
-            {icons.bell}
-            <span className="notification-heading-text">
-              <span>Notification</span>
-              <span>History</span>
-            </span>
+            <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '40px', height: '40px', borderRadius: '12px', background: 'rgba(112,87,232,0.15)', color: '#a78bfa'}}>{icons.bell}</span>
+            <span className="notification-heading-text">Notification History</span>
           </h2>
           <GlareHover
             mode="hover"
@@ -564,7 +462,7 @@ const Dashboard = ({
             borderRadius="999px"
             onClick={onRefreshNotifications}
           >
-            <button className="btn btn-ghost btn-sm" onClick={onRefreshNotifications} disabled={loading}>
+            <button className="btn btn-ghost btn-sm" onClick={onRefreshNotifications} disabled={loading} style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
               {icons.clock} Refresh
             </button>
           </GlareHover>
@@ -629,10 +527,10 @@ const Dashboard = ({
 const UpcomingPanel = ({ reminders, formatDate, getPriorityBadge, getStatusBadge, onEdit, onComplete, onDelete, spotlightRow, setSpotlightRow }) => {
   if (reminders.length === 0) {
     return (
-      <div className="glass-panel py-12 text-center">
+      <div className="glass-panel" style={{padding: '48px 24px', textAlign: 'center'}}>
         {icons.calendar}
-        <p className="empty-state-title mt-4">No upcoming reminders</p>
-        <p className="empty-state-description mt-2">Create your first reminder to get started</p>
+        <p className="empty-state-title" style={{marginTop: '24px', marginBottom: '12px'}}>No upcoming reminders</p>
+        <p className="empty-state-description">Create your first reminder to get started</p>
       </div>
     );
   }
@@ -690,10 +588,10 @@ const UpcomingPanel = ({ reminders, formatDate, getPriorityBadge, getStatusBadge
 const OverduePanel = ({ reminders, formatDate, getPriorityBadge, onEdit, onComplete, spotlightRow, setSpotlightRow }) => {
   if (reminders.length === 0) {
     return (
-      <div className="glass-panel py-12 text-center">
+      <div className="glass-panel" style={{padding: '48px 24px', textAlign: 'center', borderColor: 'rgba(223,83,99,0.2)'}}>
         {icons.check}
-        <p className="empty-state-title mt-4">You're all caught up!</p>
-        <p className="empty-state-description mt-2">No overdue reminders. Keep up the great work!</p>
+        <p className="empty-state-title" style={{marginTop: '24px', marginBottom: '12px'}}>You're all caught up!</p>
+        <p className="empty-state-description">No overdue reminders. Keep up the great work!</p>
       </div>
     );
   }
@@ -747,10 +645,10 @@ const OverduePanel = ({ reminders, formatDate, getPriorityBadge, onEdit, onCompl
 const CompletedPanel = ({ reminders, formatDate }) => {
   if (reminders.length === 0) {
     return (
-      <div className="glass-panel py-12 text-center">
+      <div className="glass-panel" style={{padding: '48px 24px', textAlign: 'center'}}>
         {icons.check}
-        <p className="empty-state-title mt-4">No completed reminders yet</p>
-        <p className="empty-state-description mt-2">Finish a reminder to see it here</p>
+        <p className="empty-state-title" style={{marginTop: '24px', marginBottom: '12px'}}>No completed reminders yet</p>
+        <p className="empty-state-description">Finish a reminder to see it here</p>
       </div>
     );
   }
@@ -1364,9 +1262,6 @@ function App() {
 
       {/* Stats with CountUp */}
       <CinematicStats reminders={reminders} />
-
-      {/* Cinematic Depth Carousel — Visual Showcase */}
-      <CinematicCarousel reminders={reminders} />
 
       {/* Smart Action Center — Feasibility & Recommendations */}
       <SmartActionCenter
