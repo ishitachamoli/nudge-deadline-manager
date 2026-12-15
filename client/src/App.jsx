@@ -9,6 +9,42 @@ import AuthScreen from './components/AuthScreen';
 import api from './services/api';
 
 /* =========================================
+   SMOOTH SCROLL UTILITY
+========================================= */
+const smoothScrollTo = (targetId) => {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion) {
+    target.scrollIntoView({ behavior: 'auto' });
+    return;
+  }
+
+  const navHeight = 80; // Approximate nav height with offset
+  const targetPosition = target.getBoundingClientRect().top + window.pageYOffset - navHeight;
+  const startPosition = window.pageYOffset;
+  const distance = targetPosition - startPosition;
+  const duration = 800; // 700-900ms range
+  let startTime = null;
+
+  const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  const animateScroll = (currentTime) => {
+    if (startTime === null) startTime = currentTime;
+    const timeElapsed = currentTime - startTime;
+    const progress = Math.min(timeElapsed / duration, 1);
+    const easedProgress = easeInOutCubic(progress);
+    window.scrollTo(0, startPosition + distance * easedProgress);
+    if (progress < 1) {
+      requestAnimationFrame(animateScroll);
+    }
+  };
+
+  requestAnimationFrame(animateScroll);
+};
+
+/* =========================================
    ICONS (inline SVG)
 ========================================= */
 const icons = {
@@ -85,16 +121,12 @@ const SpotlightOverlay = () => {
 /* =========================================
    NAVIGATION
 ========================================= */
-const Nav = ({ onNewReminder, scrollY, user, onLogout }) => {
-  const handleAnchorClick = (e, href) => {
-    const targetId = href.slice(1);
-    const target = document.getElementById(targetId);
-    if (target) {
-      e.preventDefault();
-      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-    }
-  };
+const Nav = ({ onNewReminder, scrollY, user, onLogout, activeTab, setActiveTab }) => {
+  const handleNavClick = useCallback((e, tabId, targetId) => {
+    e.preventDefault();
+    setActiveTab(tabId);
+    smoothScrollTo(targetId);
+  }, [setActiveTab]);
 
   return (
     <nav className={`nav ${scrollY > 100 ? 'scrolled' : ''}`} role="navigation" aria-label="Main">
@@ -104,10 +136,10 @@ const Nav = ({ onNewReminder, scrollY, user, onLogout }) => {
           Nudge<em>.</em>
         </span>
         <div className="nav-links">
-          <a href="#upcoming" onClick={(e) => handleAnchorClick(e, '#upcoming')}>Upcoming</a>
-          <a href="#overdue" onClick={(e) => handleAnchorClick(e, '#overdue')}>Overdue</a>
-          <a href="#completed" onClick={(e) => handleAnchorClick(e, '#completed')}>Completed</a>
-          <a href="#notifications" onClick={(e) => handleAnchorClick(e, '#notifications')}>History</a>
+          <a href="#upcoming" onClick={(e) => handleNavClick(e, 'upcoming', 'upcoming')}>Upcoming</a>
+          <a href="#overdue" onClick={(e) => handleNavClick(e, 'overdue', 'upcoming')}>Overdue</a>
+          <a href="#completed" onClick={(e) => handleNavClick(e, 'completed', 'upcoming')}>Completed</a>
+          <a href="#notifications" onClick={(e) => handleNavClick(e, 'notifications', 'notifications')}>History</a>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -162,12 +194,12 @@ const Nav = ({ onNewReminder, scrollY, user, onLogout }) => {
 /* =========================================
    HERO SECTION
 ========================================= */
-const Hero = ({ onNewReminder, user, onLogout }) => (
+const Hero = ({ onNewReminder, user, onLogout, activeTab, setActiveTab }) => (
   <section className="hero-stage" aria-labelledby="hero-title">
     <HeroVideo />
     <div className="hero-scrim" />
     <SpotlightOverlay />
-    <Nav onNewReminder={onNewReminder} scrollY={0} user={user} onLogout={onLogout} />
+    <Nav onNewReminder={onNewReminder} scrollY={0} user={user} onLogout={onLogout} activeTab={activeTab} setActiveTab={setActiveTab} />
     <div className="hero-content">
       <div className="hero-body">
         <BlurText
@@ -321,9 +353,10 @@ const Dashboard = ({
   onDelete,
   onComplete,
   onRefreshNotifications,
-  onClearError
+  onClearError,
+  activeTab,
+  setActiveTab
 }) => {
-  const [activeTab, setActiveTab] = useState('upcoming');
   const [spotlightRow, setSpotlightRow] = useState(null);
 
   const pendingReminders = reminders.filter(r => r.status === 'pending');
@@ -879,6 +912,7 @@ function App() {
   const [feasibilityLoading, setFeasibilityLoading] = useState(false);
   const [feasibilityError, setFeasibilityError] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
+  const [activeTab, setActiveTab] = useState('upcoming');
 
   // Generate actionable recommendations from feasibility results and reminders
   const generateRecommendations = useCallback((feasibilityData, userReminders) => {
@@ -1254,7 +1288,7 @@ function App() {
   return (
     <div style={{minHeight:'100dvh',background:'#050508'}}>
       {/* Cinematic Hero */}
-      <Hero onNewReminder={openCreateModal} user={user} onLogout={handleLogout} />
+      <Hero onNewReminder={openCreateModal} user={user} onLogout={handleLogout} activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {/* Stats with CountUp */}
       <CinematicStats reminders={reminders} />
@@ -1284,6 +1318,8 @@ function App() {
         onRefreshNotifications={fetchNotifications}
         onClearError={clearError}
         showModal={showModal}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
         closeModal={closeModal}
         editingReminder={editingReminder}
         formData={formData}
