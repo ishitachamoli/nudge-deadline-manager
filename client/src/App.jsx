@@ -893,6 +893,25 @@ const ReminderModal = ({
                 {priorities.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
               </select>
             </div>
+
+            <div className="form-group">
+              <label htmlFor="estimatedMinutes" className="label">Estimated Effort (minutes)</label>
+              <input
+                type="number"
+                id="estimatedMinutes"
+                name="estimatedMinutes"
+                className="input"
+                value={formData.estimatedMinutes ?? ''}
+                onChange={(e) => {
+                  const value = e.target.value === '' ? null : parseInt(e.target.value, 10);
+                  setFormData(prev => ({ ...prev, estimatedMinutes: value }));
+                }}
+                min="1"
+                max="10080"
+                placeholder="Optional (e.g., 90)"
+              />
+              <p className="text-xs text-gray-500 mt-1">Used for deadline feasibility analysis. Leave blank if unknown.</p>
+            </div>
           </div>
 
           <div className="form-group">
@@ -956,7 +975,8 @@ function App() {
     category: 'other',
     dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    priority: 'medium'
+    priority: 'medium',
+    estimatedMinutes: null
   });
   const [formErrors, setFormErrors] = useState({});
   const [scrollY, setScrollY] = useState(0);
@@ -964,6 +984,139 @@ function App() {
   const [dailyCapacity, setDailyCapacity] = useState(240);
   const [feasibilityLoading, setFeasibilityLoading] = useState(false);
   const [feasibilityError, setFeasibilityError] = useState(null);
+  const [recommendations, setRecommendations] = useState([]);
+
+  // Generate actionable recommendations from feasibility results and reminders
+  const generateRecommendations = useCallback((feasibilityData, userReminders) => {
+    if (!feasibilityData || !userReminders || userReminders.length === 0) {
+      return [];
+    }
+
+    const now = new Date();
+    const pendingReminders = userReminders.filter(r => r.status === 'pending');
+    const recs = [];
+
+    // 1. Overdue tasks - highest priority
+    const overdueTasks = pendingReminders.filter(r => new Date(r.dueDate) < now);
+    if (overdueTasks.length > 0) {
+      overdueTasks.slice(0, 3).forEach(task => {
+        recs.push({
+          id: `overdue-${task.id}`,
+          title: task.title,
+          reason: `Overdue by ${Math.ceil((now - new Date(task.dueDate)) / (1000 * 60 * 60))} hours`,
+          riskLevel: 'Critical',
+          score: 100,
+          type: 'overdue'
+        });
+      });
+    }
+
+    // 2. Upcoming urgent deadlines (due within 24h)
+    const upcomingUrgent = pendingReminders
+      .filter(r => {
+        const due = new Date(r.dueDate);
+        return due >= now && due <= new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      })
+      .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+      .slice(0, 3);
+
+    upcomingUrgent.forEach(task => {
+      const hoursUntil = Math.ceil((new Date(task.dueDate) - now) / (1000 * 60 * 60));
+      recs.push({
+        id: `urgent-${task.id}`,
+        title: task.title,
+        reason: `Due in ${hoursUntil}h`,
+        riskLevel: hoursUntil <= 6 ? 'High' : 'Medium',
+        score: hoursUntil <= 6 ? 90 : 70,
+        type: 'urgent'
+      });
+    });
+
+    // 3. Tasks with missing effort estimates (if feasibility is indeterminate)
+    if (feasibilityData.feasible === null) {
+      const unknownEffortTasks = pendingReminders
+        .filter(r => r.estimatedMinutes === null || r.estimatedMinutes === undefined)
+        .slice(0, 3);
+
+      unknownEffortTasks.forEach(task => {
+        recs.push({
+          id: `unknown-${task.id}`,
+          title: task.title,
+          reason: 'Missing effort estimate — add estimated minutes to enable feasibility analysis',
+          riskLevel: 'Unknown',
+          score: 50,
+          type: 'unknown-effort'
+        });
+      });
+    }
+
+    // 4. Overloaded schedule - corrective actions
+    if (feasibilityData.feasible === false) {
+      const excessHours = Math.round(feasibilityData.excessMinutes / 60 * 10) / 10;
+      recs.push({
+        id: 'overload-action',
+        title: 'Reduce workload or extend deadlines',
+        reason: `Exceeds capacity by ${excessHours}h. Reschedule, delegate, or remove ${feasibilityData.excessMinutes} minutes of tasks.`,
+        riskLevel: 'Critical',
+        score: 85,
+        type: 'overload'
+      });
+
+      // Suggest completing quick tasks first
+      const quickTasks = pendingReminders
+        .filter(r => r.estimatedMinutes !== null && r.estimatedMinutes !== undefined && r.estimatedMinutes <= 30)
+        .sort((a, b) => a.estimatedMinutes - b.estimatedMinutes)
+        .slice(0, 2);
+
+      quickTasks.forEach(task => {
+        recs.push({
+          id: `quick-${task.id}`,
+          title: task.title,
+          reason: `Quick win: ${task.estimatedMinutes} min — complete to free up capacity`,
+          riskLevel: 'Low',
+          score: 40,
+          type: 'quick-win'
+        });
+      });
+    }
+
+    // 5. Feasible schedule - maintenance guidance
+    if (feasibilityData.feasible === true) {
+      recs.push({
+        id: 'feasible-guidance',
+        title: 'Schedule is feasible',
+        reason: 'All estimated tasks fit within daily capacity. Continue current pace.',
+        riskLevel: 'Low',
+        score: 20,
+        type: 'feasible'
+      });
+
+      // Suggest next priority tasks
+      const nextTasks = pendingReminders
+        .filter(r => r.estimatedMinutes !== null && r.estimatedMinutes !== undefined)
+        .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+        .slice(0, 2);
+
+      nextTasks.forEach(task => {
+        recs.push({
+          id: `next-${task.id}`,
+          title: task.title,
+          reason: `Next up — ${Math.ceil((new Date(task.dueDate) - now) / (1000 * 60 * 60))}h until due`,
+          riskLevel: 'Low',
+          score: 30,
+          type: 'next'
+        });
+      });
+    }
+
+    // Deduplicate by title and limit
+    const seen = new Set();
+    return recs.filter(r => {
+      if (seen.has(r.title)) return false;
+      seen.add(r.title);
+      return true;
+    }).slice(0, 6);
+  }, []);
 
   const fetchFeasibility = useCallback(async () => {
     if (!user) return;
@@ -972,6 +1125,8 @@ function App() {
       setFeasibilityError(null);
       const data = await api.feasibility.evaluate(dailyCapacity);
       setFeasibility(data);
+      // Generate recommendations after feasibility is fetched
+      setRecommendations(generateRecommendations(data, reminders));
     } catch (err) {
       if (err.status === 401) {
         setUser(null);
@@ -981,11 +1136,18 @@ function App() {
     } finally {
       setFeasibilityLoading(false);
     }
-  }, [user, dailyCapacity]);
+  }, [user, dailyCapacity, reminders, generateRecommendations]);
 
   useEffect(() => {
     fetchFeasibility();
   }, [fetchFeasibility]);
+
+  // Regenerate recommendations when reminders change
+  useEffect(() => {
+    if (feasibility) {
+      setRecommendations(generateRecommendations(feasibility, reminders));
+    }
+  }, [reminders, feasibility, generateRecommendations]);
 
   // Check active session on mount
   useEffect(() => {
@@ -1104,7 +1266,8 @@ function App() {
       title: '', description: '', category: 'other',
       dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      priority: 'medium'
+      priority: 'medium',
+      estimatedMinutes: null
     });
     setShowModal(true);
   };
@@ -1117,7 +1280,8 @@ function App() {
       category: reminder.category,
       dueDate: new Date(reminder.dueDate).toISOString().slice(0, 16),
       timezone: reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
-      priority: reminder.priority
+      priority: reminder.priority,
+      estimatedMinutes: reminder.estimatedMinutes ?? null
     });
     setShowModal(true);
   };
@@ -1212,7 +1376,7 @@ function App() {
         onRefresh={fetchFeasibility}
         loading={feasibilityLoading}
         error={feasibilityError}
-        recommendations={[]}
+        recommendations={recommendations}
       />
 
       {/* Dashboard — Functional Core */}
